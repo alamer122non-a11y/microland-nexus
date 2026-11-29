@@ -1,0 +1,745 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  EVENT_CATEGORIES,
+  GROUP_ENTITY_SECTORS,
+  PORTAL_SECTIONS,
+  audioCourseRegistrationSchema,
+  buildAudioRegistrationsCsv,
+  buildOnlineRegistrationsCsv,
+  buildRegistrationsCsv,
+  buildSocialShareUrls,
+  canAccessSection,
+  canAccessTrack,
+  canEditEventRecord,
+  contactFormSchema,
+  createSlug,
+  esportsEntitySchema,
+  esportsProfileSchema,
+  filterEvents,
+  filterNewsArticles,
+  generateTrackingCode,
+  getDefaultTrackForRole,
+  getGroupEntitiesForTrack,
+  getRoleAllowedTracks,
+  isAbortError,
+  isEventPubliclyVisible,
+  isFirestoreOfflineError,
+  isSuperAdminRole,
+  isValidSlug,
+  neutralizeCsvCell,
+  normalizeRole,
+  onlineCourseRegistrationSchema,
+  onlineCourseSchema,
+  parseStructuredContent,
+  registrationFormSchema,
+  sanitizeExternalUrl,
+  sanitizeMeetingUrl,
+  searchPlatformContent,
+  strongPasswordSchema,
+} from './nexusLogic';
+import { INITIAL_ONLINE_COURSES, MICROLAND_GROUP_ENTITIES } from '../../server/bootstrapSeed';
+import type { CorporateEvent, EsportsEntityItem, NewsArticle } from '../types/nexus';
+
+test('RBAC permissions enforce least privilege across admin roles', () => {
+  assert.equal(canAccessSection('Super Admin', 'users'), true);
+  assert.equal(canAccessSection('Super Admin', 'settings'), true);
+  assert.equal(canAccessSection('Editor', 'news'), true);
+  assert.equal(canAccessSection('Editor', 'users'), false);
+  assert.equal(canAccessSection('Editor', 'messages'), false);
+  assert.equal(canAccessSection('Media Manager', 'media'), true);
+  assert.equal(canAccessSection('Media Manager', 'events'), false);
+  assert.equal(canAccessSection('Events Manager', 'events'), true);
+  assert.equal(canAccessSection('Viewer', 'overview'), true);
+  assert.equal(canAccessSection('Viewer', 'news'), false);
+  assert.equal(canAccessSection(null, 'overview'), false);
+});
+
+test('createSlug produces clean lowercase SEO slugs and falls back cleanly for non-ASCII input', () => {
+  assert.equal(createSlug('MicroLand AI Summit 2026!'), 'microland-ai-summit-2026');
+  assert.equal(isValidSlug('microland-ai-summit-2026'), true);
+  const arabicFallback = createSlug('قمة مايكرولاند للتكنولوجيا', 'news');
+  assert.equal(isValidSlug(arabicFallback), true);
+  assert.equal(arabicFallback.startsWith('news-'), true);
+});
+
+test('sanitizeExternalUrl blocks dangerous schemes and allows safe URLs', () => {
+  assert.equal(sanitizeExternalUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'), '');
+  assert.equal(sanitizeExternalUrl('//evil.example.com'), '');
+  assert.equal(sanitizeExternalUrl('https://microland.group/projects'), 'https://microland.group/projects');
+  assert.equal(sanitizeExternalUrl('/uploads/photo.jpg'), '/uploads/photo.jpg');
+});
+
+test('CSV export neutralizes spreadsheet formula injection', () => {
+  assert.equal(neutralizeCsvCell('=CMD("calc")'), '"\'=CMD(""calc"")"');
+  const csv = buildRegistrationsCsv([
+    {
+      id: 'reg-1',
+      eventId: 'ev-1',
+      eventTitle: 'Nexus Summit',
+      registrationCode: 'MLN-261125-ABC12',
+      fullName: '+Malicious Name',
+      email: 'guest@example.com',
+      phone: '+966500000000',
+      organization: 'Acme Corp',
+      notes: 'VIP guest',
+      status: 'Confirmed',
+    },
+  ]);
+  const lines = csv.split('\n');
+  assert.equal(lines.length, 2);
+  assert.equal(lines[1].includes('"\'+Malicious Name"'), true);
+});
+
+test('tracking and registration codes follow expected format', () => {
+  const regCode = generateTrackingCode('MLN');
+  const msgCode = generateTrackingCode('MSG');
+  assert.match(regCode, /^MLN-\d{6}-[A-Z0-9]{5}$/);
+  assert.match(msgCode, /^MSG-\d{6}-[A-Z0-9]{5}$/);
+});
+
+test('newsroom and event filters isolate published content and query matches', () => {
+  const articles: NewsArticle[] = [
+    {
+      id: 'n1',
+      slug: 'ai-grid-launch',
+      titleEn: 'AI Infrastructure Grid Launch',
+      titleAr: 'إطلاق شبكة الذكاء الاصطناعي',
+      subtitleEn: 'Enterprise compute rollout',
+      subtitleAr: 'نشر الحوسبة المؤسسية',
+      contentEn: 'Full details',
+      contentAr: 'التفاصيل الكاملة',
+      contentType: 'Tech News',
+      categoryEn: 'AI',
+      categoryAr: 'الذكاء الاصطناعي',
+      coverImage: '/img.jpg',
+      authorName: 'MicroLand Editorial',
+      status: 'Published',
+      publishedAt: '2026-11-01',
+    },
+    {
+      id: 'n2',
+      slug: 'internal-draft',
+      titleEn: 'Draft Internal Memo',
+      titleAr: 'مسودة داخلية',
+      subtitleEn: 'Hidden',
+      subtitleAr: 'مخفي',
+      contentEn: 'Draft text',
+      contentAr: 'نص مسودة',
+      contentType: 'Group News',
+      categoryEn: 'Corporate',
+      categoryAr: 'المجموعة',
+      coverImage: '/img.jpg',
+      authorName: 'Admin',
+      status: 'Draft',
+      publishedAt: '2026-11-02',
+    },
+  ];
+
+  const publicOnly = filterNewsArticles(articles, { query: '' });
+  assert.equal(publicOnly.length, 1);
+  assert.equal(publicOnly[0].id, 'n1');
+
+  const adminAll = filterNewsArticles(articles, { includeNonPublished: true, query: 'draft' });
+  assert.equal(adminAll.length, 1);
+  assert.equal(adminAll[0].id, 'n2');
+
+  const events: CorporateEvent[] = [
+    {
+      id: 'e1',
+      slug: 'summit-2026',
+      titleEn: 'MicroLand Tech Summit',
+      titleAr: 'قمة مايكرولاند التقنية',
+      descriptionEn: 'Annual summit',
+      descriptionAr: 'القمة السنوية',
+      eventType: 'Conference',
+      coverImage: '/ev.jpg',
+      eventDate: '2026-12-15',
+      startTime: '09:00',
+      endTime: '17:00',
+      locationEn: 'Riyadh Tech Hub',
+      locationAr: 'مركز الرياض للتقنية',
+      organizerEn: 'MicroLand Group',
+      organizerAr: 'مجموعة مايكرولاند',
+      capacity: 400,
+      status: 'Upcoming',
+    },
+  ];
+  assert.equal(filterEvents(events, { status: 'Upcoming', query: 'riyadh' }).length, 1);
+  assert.equal(filterEvents(events, { status: 'Completed' }).length, 0);
+});
+
+test('Zod schemas reject malformed contact and registration payloads', () => {
+  const badContact = contactFormSchema.safeParse({
+    fullName: 'A',
+    email: 'not-an-email',
+    messageType: 'General Inquiry',
+    subject: 'Hi',
+    details: 'Too short',
+  });
+  assert.equal(badContact.success, false);
+
+  const goodReg = registrationFormSchema.safeParse({
+    eventId: 'ev-nexus-2026',
+    eventTitle: 'MicroLand Nexus Summit',
+    fullName: 'Tariq Al-Mansoor',
+    email: 'tariq@enterprise.org',
+    phone: '+966551234567',
+    organization: 'Horizon Systems',
+  });
+  assert.equal(goodReg.success, true);
+});
+
+test('CSV export neutralizes tab and carriage-return formula triggers', () => {
+  assert.equal(neutralizeCsvCell('\t=SUM(A1:A2)'), '"\'\t=SUM(A1:A2)"');
+  assert.equal(neutralizeCsvCell('@HYPERLINK("http://evil")'), '"\'@HYPERLINK(""http://evil"")"');
+});
+
+test('parseStructuredContent renders paragraphs, bold segments, and bullet lists safely', () => {
+  const blocks = parseStructuredContent(
+    'First **Key Point** paragraph.\n\n- **Item 1** detail\n- Item 2 detail',
+  );
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].type, 'paragraph');
+  if (blocks[0].type === 'paragraph') {
+    assert.deepEqual(blocks[0].segments, [
+      { text: 'First ', bold: false },
+      { text: 'Key Point', bold: true },
+      { text: ' paragraph.', bold: false },
+    ]);
+  }
+  assert.equal(blocks[1].type, 'list');
+  if (blocks[1].type === 'list') {
+    assert.equal(blocks[1].items.length, 2);
+    assert.equal(blocks[1].items[0][0].bold, true);
+    assert.equal(blocks[1].items[0][0].text, 'Item 1');
+  }
+});
+
+test('isFirestoreOfflineError distinguishes offline network errors from permission errors', () => {
+  assert.equal(
+    isFirestoreOfflineError(new Error('Failed to get document because the client is offline.')),
+    true,
+  );
+  assert.equal(isFirestoreOfflineError({ code: 'unavailable', message: 'Network unavailable' }), true);
+  assert.equal(
+    isFirestoreOfflineError({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }),
+    false,
+  );
+});
+
+test('3-tier RBAC separates Super Admin, Content Manager, and Event Manager + ownership rules', () => {
+  assert.equal(canAccessSection('Super Admin', 'users'), true);
+  assert.equal(canAccessSection('Super Admin', 'audit'), true);
+  assert.equal(canAccessSection('Content Manager', 'users'), false);
+  assert.equal(canAccessSection('Content Manager', 'audit'), false);
+  assert.equal(canAccessSection('Content Manager', 'leadership'), true);
+  assert.equal(canAccessSection('Event Manager', 'event_wizard'), true);
+  assert.equal(canAccessSection('Event Manager', 'events'), true);
+  assert.equal(canAccessSection('Event Manager', 'news'), false);
+  assert.equal(canAccessSection('Event Manager', 'users'), false);
+
+  assert.equal(canEditEventRecord('Event Manager', 'usr-1', { createdBy: 'usr-1' }), true);
+  assert.equal(canEditEventRecord('Event Manager', 'usr-1', { createdBy: 'usr-2' }), false);
+  assert.equal(canEditEventRecord('Content Manager', 'usr-3', { createdBy: 'usr-2' }), true);
+  assert.equal(canEditEventRecord('Super Admin', 'usr-4', { createdBy: 'usr-2' }), true);
+});
+
+test('EVENT_CATEGORIES includes all 9 categories and filterEvents respects archive, hidden, schedule, and conference filters', () => {
+  assert.equal(EVENT_CATEGORIES.length, 9);
+
+  const sampleEvents: CorporateEvent[] = [
+    {
+      id: 'c1',
+      slug: 'dt-2024',
+      titleEn: 'MicroLand Digital Transformation Conference',
+      titleAr: 'مؤتمر مايكرولاند للتحول الرقمي',
+      descriptionEn: 'Conf',
+      descriptionAr: 'مؤتمر',
+      eventType: 'Conference',
+      categorySlug: 'conferences',
+      isConference: true,
+      coverImage: '/a.jpg',
+      eventDate: '2024-08-15',
+      startTime: '09:00',
+      endTime: '17:00',
+      locationEn: 'Khartoum',
+      locationAr: 'الخرطوم',
+      organizerEn: 'MicroLand',
+      organizerAr: 'مايكرولاند',
+      capacity: 300,
+      status: 'Completed',
+    },
+    {
+      id: 'w1',
+      slug: 'hidden-workshop',
+      titleEn: 'Hidden Workshop',
+      titleAr: 'ورشة مخفية',
+      descriptionEn: 'Hidden',
+      descriptionAr: 'مخفي',
+      eventType: 'Workshop',
+      categorySlug: 'workshops',
+      coverImage: '/b.jpg',
+      eventDate: '2026-12-01',
+      startTime: '10:00',
+      endTime: '14:00',
+      locationEn: 'Lab',
+      locationAr: 'معمل',
+      organizerEn: 'MicroLand',
+      organizerAr: 'مايكرولاند',
+      capacity: 30,
+      status: 'Upcoming',
+      isHidden: true,
+    },
+    {
+      id: 'w2',
+      slug: 'future-scheduled',
+      titleEn: 'Scheduled Summit',
+      titleAr: 'قمة مجدولة',
+      descriptionEn: 'Future',
+      descriptionAr: 'مستقبلي',
+      eventType: 'Workshop',
+      categorySlug: 'workshops',
+      coverImage: '/c.jpg',
+      eventDate: '2027-02-01',
+      startTime: '10:00',
+      endTime: '14:00',
+      locationEn: 'Hub',
+      locationAr: 'مركز',
+      organizerEn: 'MicroLand',
+      organizerAr: 'مايكرولاند',
+      capacity: 50,
+      status: 'Upcoming',
+      scheduledAt: '2027-01-01T00:00:00.000Z',
+    },
+  ];
+
+  assert.equal(isEventPubliclyVisible(sampleEvents[0], '2026-11-01T00:00:00.000Z'), true);
+  assert.equal(isEventPubliclyVisible(sampleEvents[1], '2026-11-01T00:00:00.000Z'), false);
+  assert.equal(isEventPubliclyVisible(sampleEvents[2], '2026-11-01T00:00:00.000Z'), false);
+
+  assert.equal(filterEvents(sampleEvents, { archiveOnly: true }).length, 1);
+  assert.equal(filterEvents(sampleEvents, { conferencesOnly: true }).length, 1);
+  assert.equal(filterEvents(sampleEvents, { includeHidden: true, categorySlug: 'workshops' }).length, 2);
+});
+
+test('searchPlatformContent searches across both public events and news and buildSocialShareUrls generates safe share links', () => {
+  const res = searchPlatformContent(
+    [
+      {
+        id: 'e1',
+        slug: 'drone-2026',
+        titleEn: 'MicroLand Drones Forum',
+        titleAr: 'مؤتمر مايكرولاند لطائرات الدرون',
+        descriptionEn: 'Peaceful civil UAV',
+        descriptionAr: 'الأغراض السلمية',
+        eventType: 'Conference',
+        coverImage: '/a.jpg',
+        eventDate: '2026-01-20',
+        startTime: '09:00',
+        endTime: '17:00',
+        locationEn: 'Hub',
+        locationAr: 'المركز',
+        organizerEn: 'MicroLand',
+        organizerAr: 'مايكرولاند',
+        capacity: 200,
+        status: 'Completed',
+      },
+    ],
+    [
+      {
+        id: 'n1',
+        slug: 'drone-press',
+        titleEn: 'Drone Conference Highlights',
+        titleAr: 'تغطية مؤتمر الدرون',
+        subtitleEn: 'Summary',
+        subtitleAr: 'ملخص',
+        contentEn: 'Details',
+        contentAr: 'تفاصيل',
+        contentType: 'Tech News',
+        categoryEn: 'Tech',
+        categoryAr: 'تقنية',
+        coverImage: '/a.jpg',
+        authorName: 'MicroLand',
+        status: 'Published',
+        publishedAt: '2026-01-22',
+      },
+    ],
+    'drone',
+  );
+  assert.equal(res.events.length, 1);
+  assert.equal(res.news.length, 1);
+
+  const share = buildSocialShareUrls('https://microland-nexus.org/events/drone-2026', 'Drone Conf');
+  assert.equal(share.whatsapp.startsWith('https://wa.me/?text='), true);
+  assert.equal(share.facebook.startsWith('https://www.facebook.com/sharer/sharer.php?u='), true);
+
+  assert.equal(strongPasswordSchema.safeParse('weak').success, false);
+  assert.equal(strongPasswordSchema.safeParse('MicroLand#2026').success, true);
+});
+
+test('5-role unified RBAC enforces strict institutional track isolation and normalization', () => {
+  assert.equal(PORTAL_SECTIONS.length, 3);
+  assert.equal(isSuperAdminRole('Platform Super Admin'), true);
+  assert.equal(isSuperAdminRole('Super Admin'), true);
+  assert.equal(isSuperAdminRole('Sudan Esports Manager'), false);
+
+  assert.equal(normalizeRole('SUDAN_ESPORTS_MANAGER'), 'Sudan Esports Manager');
+  assert.equal(normalizeRole('CONFERENCES_EVENTS_MANAGER'), 'Conferences & Events Manager');
+  assert.equal(normalizeRole('MICRO_LAND_GROUP_MANAGER'), 'Micro Land Group Manager');
+  assert.equal(normalizeRole('CONTENT_EDITOR'), 'Content Editor');
+
+  // Track isolation
+  assert.deepEqual(getRoleAllowedTracks('Micro Land Group Manager'), ['micro_land_group']);
+  assert.deepEqual(getRoleAllowedTracks('Sudan Esports Manager'), ['sudan_esports']);
+  assert.deepEqual(getRoleAllowedTracks('Conferences & Events Manager'), ['micro_land_conferences']);
+  assert.equal(getRoleAllowedTracks('Content Editor').length, 3);
+
+  assert.equal(getDefaultTrackForRole('Sudan Esports Manager'), 'sudan_esports');
+  assert.equal(canAccessTrack('Sudan Esports Manager', 'sudan_esports'), true);
+  assert.equal(canAccessTrack('Sudan Esports Manager', 'micro_land_conferences'), false);
+  assert.equal(canAccessTrack('Micro Land Group Manager', 'sudan_esports'), false);
+  assert.equal(canAccessTrack('Conferences & Events Manager', 'micro_land_conferences'), true);
+  assert.equal(canAccessTrack('Platform Super Admin', 'sudan_esports'), true);
+
+  // Section access
+  assert.equal(canAccessSection('Sudan Esports Manager', 'esports'), true);
+  assert.equal(canAccessSection('Sudan Esports Manager', 'users'), false);
+  assert.equal(canAccessSection('Sudan Esports Manager', 'leadership'), false);
+  assert.equal(canAccessSection('Conferences & Events Manager', 'esports'), false);
+  assert.equal(canAccessSection('Conferences & Events Manager', 'conferences'), true);
+  assert.equal(canAccessSection('Micro Land Group Manager', 'leadership'), true);
+  assert.equal(canAccessSection('Content Editor', 'news'), true);
+  assert.equal(canAccessSection('Content Editor', 'events'), false);
+
+  // Cross-track event modification blocked
+  assert.equal(
+    canEditEventRecord('Sudan Esports Manager', 'esports-1', {
+      createdBy: 'esports-1',
+      section: 'micro_land_conferences',
+    }),
+    false,
+  );
+  assert.equal(
+    canEditEventRecord('Sudan Esports Manager', 'esports-1', {
+      createdBy: 'other-esports-admin',
+      section: 'sudan_esports',
+    }),
+    true,
+  );
+});
+
+test('track section filters and searchPlatformContent cover events, news, and esportsEntities', () => {
+  const events: CorporateEvent[] = [
+    {
+      id: 'e-esports',
+      slug: 'esports-anime',
+      section: 'sudan_esports',
+      titleEn: 'MicroLand Esports & Anime Festival',
+      titleAr: 'مهرجان مايكرولاند للرياضات الإلكترونية والأنمي',
+      descriptionEn: 'Festival',
+      descriptionAr: 'مهرجان',
+      eventType: 'Festival',
+      coverImage: '/a.jpg',
+      eventDate: '2025-05-01',
+      startTime: '10:00',
+      endTime: '22:00',
+      locationEn: 'Khartoum',
+      locationAr: 'الخرطوم',
+      organizerEn: 'MicroLand',
+      organizerAr: 'مايكرولاند',
+      capacity: 500,
+      status: 'Completed',
+    },
+    {
+      id: 'e-conf',
+      slug: 'conf-2026',
+      section: 'micro_land_conferences',
+      titleEn: 'Drones Conference',
+      titleAr: 'مؤتمر الدرون',
+      descriptionEn: 'Conference',
+      descriptionAr: 'مؤتمر',
+      eventType: 'Conference',
+      coverImage: '/b.jpg',
+      eventDate: '2026-01-20',
+      startTime: '09:00',
+      endTime: '17:00',
+      locationEn: 'Khartoum',
+      locationAr: 'الخرطوم',
+      organizerEn: 'MicroLand',
+      organizerAr: 'مايكرولاند',
+      capacity: 300,
+      status: 'Completed',
+    },
+  ];
+  const articles: NewsArticle[] = [
+    {
+      id: 'n-grp',
+      slug: 'grp-news',
+      section: 'micro_land_group',
+      titleEn: 'Training Center 2018 Milestone',
+      titleAr: 'إنجاز مركز التدريب',
+      subtitleEn: 'Sub',
+      subtitleAr: 'فرعي',
+      contentEn: 'Body',
+      contentAr: 'نص',
+      contentType: 'Group News',
+      categoryEn: 'Group',
+      categoryAr: 'المجموعة',
+      coverImage: '/c.jpg',
+      authorName: 'MicroLand',
+      status: 'Published',
+      publishedAt: '2026-01-01',
+    },
+    {
+      id: 'n-esp',
+      slug: 'esp-news',
+      section: 'sudan_esports',
+      titleEn: 'Sudan Esports Championship Update',
+      titleAr: 'تحديث بطولة الرياضات الإلكترونية',
+      subtitleEn: 'Sub',
+      subtitleAr: 'فرعي',
+      contentEn: 'Body',
+      contentAr: 'نص',
+      contentType: 'Official Announcement',
+      categoryEn: 'Esports',
+      categoryAr: 'الرياضات الإلكترونية',
+      coverImage: '/d.jpg',
+      authorName: 'Federation',
+      status: 'Published',
+      publishedAt: '2026-02-01',
+    },
+  ];
+  const esportsEntities: EsportsEntityItem[] = [
+    {
+      id: 'ee-1',
+      entityType: 'tournament',
+      titleEn: 'Sudan National Cyber League',
+      titleAr: 'الدوري السوداني للرياضات الإلكترونية',
+      period: '2026',
+      status: 'Upcoming',
+      detailsEn: 'Official esports league.',
+      detailsAr: 'دوري رسمي معتمد.',
+      displayOrder: 1,
+      isPublished: true,
+    },
+    {
+      id: 'ee-draft',
+      entityType: 'tournament',
+      titleEn: 'Unpublished Esports Draft',
+      titleAr: 'مسودة غير منشورة',
+      period: '2026',
+      status: 'Draft',
+      detailsEn: 'Hidden',
+      detailsAr: 'مخفي',
+      displayOrder: 2,
+      isPublished: false,
+    },
+  ];
+
+  assert.equal(filterEvents(events, { section: 'sudan_esports' }).length, 1);
+  assert.equal(filterNewsArticles(articles, { section: 'sudan_esports' }).length, 1);
+  assert.equal(filterNewsArticles(articles, { section: 'micro_land_group' }).length, 1);
+
+  const searchRes = searchPlatformContent(events, articles, 'esports', esportsEntities);
+  assert.equal(searchRes.events.length, 1);
+  assert.equal(searchRes.news.length, 1);
+  assert.equal(searchRes.esports.length, 1);
+  assert.equal(searchRes.esports[0].id, 'ee-1');
+});
+
+test('esportsProfileSchema and esportsEntitySchema allow blank unverified president fields and validate entities', () => {
+  const blankPresident = esportsProfileSchema.safeParse({
+    federationNameEn: 'Sudanese Esports Federation',
+    federationNameAr: 'الاتحاد السوداني للرياضات الإلكترونية',
+    overviewEn: 'Official governance body for esports in Sudan.',
+    overviewAr: 'الهيئة الرسمية المشرفة على الرياضات الإلكترونية في السودان.',
+    presidentNameEn: '',
+    presidentNameAr: '',
+  });
+  assert.equal(blankPresident.success, true);
+
+  const validEntity = esportsEntitySchema.safeParse({
+    entityType: 'tournament',
+    titleEn: 'National Championship',
+    titleAr: 'البطولة الوطنية',
+    status: 'Upcoming',
+  });
+  assert.equal(validEntity.success, true);
+
+  const invalidEntity = esportsEntitySchema.safeParse({
+    entityType: 'invalid_type',
+    titleEn: 'Bad',
+    titleAr: 'خطأ',
+  });
+  assert.equal(invalidEntity.success, false);
+});
+
+test('isAbortError accurately detects DOM AbortError and Firebase aborted/cancelled errors without masking real failures', () => {
+  const domAbort = new DOMException('The user aborted a request.', 'AbortError');
+  assert.equal(isAbortError(domAbort), true);
+  assert.equal(isAbortError({ name: 'AbortError', message: 'signal is aborted without reason' }), true);
+  assert.equal(isAbortError({ code: 'aborted', message: 'Transaction aborted' }), true);
+  assert.equal(isAbortError({ code: 'cancelled', message: 'Operation cancelled' }), true);
+  assert.equal(isAbortError(new Error('The operation was aborted.')), true);
+
+  assert.equal(isAbortError({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }), false);
+  assert.equal(isAbortError(new Error('Invalid input payload')), false);
+  assert.equal(isAbortError(null), false);
+});
+
+test('audioCourseRegistrationSchema validates enrollment fields and RBAC restricts registrant visibility to supervisors', () => {
+  const valid = audioCourseRegistrationSchema.safeParse({
+    fullName: 'سارة محمد الأمين',
+    email: 'sara@example.org',
+    phone: '+249912345678',
+    city: 'الخرطوم',
+    organization: 'جامعة النيلين',
+    courseInterest: 'التحول الرقمي والتعليم المستدام',
+    notes: 'مهتمة بسلسلة التعليم الرقمي',
+  });
+  assert.equal(valid.success, true);
+
+  const missingEmail = audioCourseRegistrationSchema.safeParse({
+    fullName: 'سارة محمد',
+    email: 'invalid-email',
+    phone: '+249912345678',
+  });
+  assert.equal(missingEmail.success, false);
+
+  assert.equal(canAccessSection('Platform Super Admin', 'audio_registrations'), true);
+  assert.equal(canAccessSection('Super Admin', 'audio_registrations'), true);
+  assert.equal(canAccessSection('Micro Land Group Manager', 'audio_registrations'), true);
+  assert.equal(canAccessSection('Content Editor', 'audio_registrations'), false);
+  assert.equal(canAccessSection('Viewer', 'audio_registrations'), false);
+  assert.equal(canAccessSection(null, 'audio_registrations'), false);
+});
+
+test('getGroupEntitiesForTrack maps all 7 MicroLand Group entities across the 3 institutional tracks', () => {
+  const track1 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'micro_land_group');
+  const track2 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'sudan_esports');
+  const track3 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'micro_land_conferences');
+
+  assert.equal(GROUP_ENTITY_SECTORS.length, 5);
+  assert.equal(MICROLAND_GROUP_ENTITIES.length, 7);
+  assert.equal(track1.length, 7);
+  assert.equal(track2.length, 3);
+  assert.equal(track3.length, 4);
+  assert.equal(
+    track2.some((e) => e.id === 'entity-microland-sports-academy'),
+    true,
+  );
+  assert.equal(
+    track3.some((e) => e.id === 'entity-microland-tech-drones-ai'),
+    true,
+  );
+});
+
+test('onlineCourseSchema, onlineCourseRegistrationSchema, sanitizeMeetingUrl, and RBAC protect Meet/Zoom courses', () => {
+  assert.equal(INITIAL_ONLINE_COURSES.some((c) => c.platform === 'Google Meet'), true);
+  assert.equal(INITIAL_ONLINE_COURSES.some((c) => c.platform === 'Zoom'), true);
+
+  assert.equal(sanitizeMeetingUrl('https://meet.google.com/mln-dtf-2026'), 'https://meet.google.com/mln-dtf-2026');
+  assert.equal(sanitizeMeetingUrl('https://zoom.us/j/98422104750'), 'https://zoom.us/j/98422104750');
+  assert.equal(sanitizeMeetingUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeMeetingUrl('http://meet.google.com/unsafe'), '');
+
+  const badCourse = onlineCourseSchema.safeParse({
+    platform: 'Google Meet',
+    titleEn: 'Test Course',
+    titleAr: 'دورة تجريبية',
+    instructorEn: 'Trainer',
+    instructorAr: 'مدرب',
+    sessionDate: '2026-12-20',
+    timeLabel: '19:00',
+    summaryEn: 'Workshop summary details',
+    summaryAr: 'ملخص الورشة التدريبية',
+    meetingUrl: 'javascript:alert(1)',
+  });
+  assert.equal(badCourse.success, false);
+
+  const goodCourse = onlineCourseSchema.safeParse({
+    platform: 'Zoom',
+    titleEn: 'Cloud Architecture Zoom Lab',
+    titleAr: 'مختبر الحوسبة السحابية عبر زوم',
+    instructorEn: 'Eng. Nizar Hassan',
+    instructorAr: 'م. نزار حسن',
+    sessionDate: '2026-12-25',
+    timeLabel: '20:00 - 22:00',
+    summaryEn: 'Live architectural walkthrough via Zoom',
+    summaryAr: 'تطبيق عملي مباشر عبر منصة Zoom',
+    meetingUrl: 'https://zoom.us/j/1234567890',
+    meetingPasscode: 'ZOOM2026',
+  });
+  assert.equal(goodCourse.success, true);
+
+  const regValid = onlineCourseRegistrationSchema.safeParse({
+    courseId: 'onl-meet-digital-transformation',
+    courseTitle: 'المعسكر التفاعلي للتحول الرقمي',
+    platform: 'Google Meet',
+    fullName: 'أحمد بابكر عثمان',
+    email: 'ahmed@example.org',
+    phone: '+249911223344',
+    city: 'دنقلا',
+  });
+  assert.equal(regValid.success, true);
+
+  const code = generateTrackingCode('ONL');
+  assert.match(code, /^ONL-\d{6}-[A-Z0-9]{5}$/);
+
+  assert.equal(canAccessSection('Platform Super Admin', 'online_courses'), true);
+  assert.equal(canAccessSection('Micro Land Group Manager', 'online_courses'), true);
+  assert.equal(canAccessSection('Sudan Esports Manager', 'online_courses'), true);
+  assert.equal(canAccessSection('Content Editor', 'online_courses'), false);
+  assert.equal(canAccessSection('Viewer', 'online_courses'), false);
+  assert.equal(canAccessSection(null, 'online_courses'), false);
+});
+
+test('buildAudioRegistrationsCsv and buildOnlineRegistrationsCsv serialize exact columns and neutralize formula triggers', () => {
+  const audioCsv = buildAudioRegistrationsCsv([
+    {
+      registrationCode: 'AUD-261128-99XYZ',
+      fullName: '=IMPORTXML("http://evil")',
+      email: 'learner@example.org',
+      phone: '+249912345678',
+      city: 'Dongola',
+      organization: '@EvilOrg',
+      courseInterest: 'Digital Education',
+      status: 'Approved',
+      notes: '\tTabPayload',
+      createdAt: '2026-11-28T10:00:00.000Z',
+    },
+  ]);
+  const audioLines = audioCsv.split('\n');
+  assert.equal(audioLines.length, 2);
+  assert.equal(audioLines[0].includes('Registration Code'), true);
+  assert.equal(audioLines[0].includes('Course Interest'), true);
+  assert.equal(audioLines[1].includes('"\'=IMPORTXML'), true);
+  assert.equal(audioLines[1].includes('"\'@EvilOrg"'), true);
+  assert.equal(audioLines[1].includes('"\'\tTabPayload"'), true);
+
+  const onlineCsv = buildOnlineRegistrationsCsv([
+    {
+      registrationCode: 'ONL-261128-11ABC',
+      platform: 'Google Meet',
+      courseTitle: 'Cloud Engineering Bootcamp',
+      fullName: '+Injected User',
+      email: 'student@example.org',
+      phone: '+249900001122',
+      city: 'Khartoum',
+      organization: 'MicroLand Academy',
+      status: 'Confirmed',
+      notes: '-DashNote',
+      createdAt: '2026-11-28T12:00:00.000Z',
+    },
+  ]);
+  const onlineLines = onlineCsv.split('\n');
+  assert.equal(onlineLines.length, 2);
+  assert.equal(onlineLines[0].includes('Platform'), true);
+  assert.equal(onlineLines[0].includes('Course Title'), true);
+  assert.equal(onlineLines[1].includes('"Google Meet"'), true);
+  assert.equal(onlineLines[1].includes('"\'+Injected User"'), true);
+  assert.equal(onlineLines[1].includes('"\'-DashNote"'), true);
+});
+

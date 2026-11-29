@@ -1,0 +1,429 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global corporate portal configuration and bilingual content",
+      "type": "object",
+      "properties": {
+        "siteNameEn": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "siteNameAr": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "taglineEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "taglineAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "heroTitleEn": { "type": "string", "minLength": 4, "maxLength": 180 },
+        "heroTitleAr": { "type": "string", "minLength": 4, "maxLength": 180 },
+        "heroDescEn": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "heroDescAr": { "type": "string", "minLength": 10, "maxLength": 1000 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "addressEn": { "type": "string", "maxLength": 250 },
+        "addressAr": { "type": "string", "maxLength": 250 },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteNameEn", "siteNameAr", "heroTitleEn", "heroTitleAr", "contactEmail"]
+    },
+    "DomainItem": {
+      "title": "DomainItem",
+      "description": "MicroLand corporate work domain",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 100, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "descriptionEn": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "descriptionAr": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "iconName": { "type": "string", "maxLength": 50 },
+        "displayOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleAr", "descriptionEn", "descriptionAr", "isActive"]
+    },
+    "NewsArticle": {
+      "title": "NewsArticle",
+      "description": "Bilingual corporate newsroom article",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "section": { "type": "string", "enum": ["micro_land_group", "sudan_esports", "micro_land_conferences"] },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleAr": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "subtitleEn": { "type": "string", "maxLength": 300 },
+        "subtitleAr": { "type": "string", "maxLength": 300 },
+        "contentEn": { "type": "string", "minLength": 10, "maxLength": 25000 },
+        "contentAr": { "type": "string", "minLength": 10, "maxLength": 25000 },
+        "contentType": { "type": "string", "enum": ["Group News", "Official Announcement", "Initiative", "Achievement", "Report", "Article", "Tech News", "Partnership"] },
+        "categoryEn": { "type": "string", "maxLength": 80 },
+        "categoryAr": { "type": "string", "maxLength": 80 },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "videoUrl": { "type": "string", "maxLength": 600 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Draft", "Pending Review", "Published", "Scheduled", "Archived"] },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "scheduledAt": { "type": "string", "maxLength": 40 },
+        "isHidden": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleAr", "contentEn", "contentAr", "contentType", "status"]
+    },
+    "CorporateEvent": {
+      "title": "CorporateEvent",
+      "description": "Bilingual corporate event or conference",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "section": { "type": "string", "enum": ["micro_land_group", "sudan_esports", "micro_land_conferences"] },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleAr": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "descriptionEn": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "descriptionAr": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "categorySlug": { "type": "string", "maxLength": 80 },
+        "isConference": { "type": "boolean" },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "videoUrl": { "type": "string", "maxLength": 600 },
+        "livestreamUrl": { "type": "string", "maxLength": 600 },
+        "eventDate": { "type": "string", "maxLength": 40 },
+        "displayDateEn": { "type": "string", "maxLength": 100 },
+        "displayDateAr": { "type": "string", "maxLength": 100 },
+        "startTime": { "type": "string", "maxLength": 40 },
+        "endTime": { "type": "string", "maxLength": 40 },
+        "locationEn": { "type": "string", "maxLength": 250 },
+        "locationAr": { "type": "string", "maxLength": 250 },
+        "organizerEn": { "type": "string", "maxLength": 160 },
+        "organizerAr": { "type": "string", "maxLength": 160 },
+        "capacity": { "type": "number" },
+        "status": { "type": "string", "enum": ["Upcoming", "Ongoing", "Completed", "Postponed", "Cancelled", "Draft"] },
+        "isHidden": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleAr", "descriptionEn", "descriptionAr", "eventType", "eventDate", "status"]
+    },
+    "LeadershipProfile": {
+      "title": "LeadershipProfile",
+      "description": "Verified leadership profile document",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "fullNameEn": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "fullNameAr": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "overviewEn": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "overviewAr": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "foundedYear": { "type": "string", "maxLength": 20 },
+        "headlineStatEn": { "type": "string", "maxLength": 300 },
+        "headlineStatAr": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "fullNameEn", "fullNameAr", "overviewEn", "overviewAr"]
+    },
+    "AchievementRecord": {
+      "title": "AchievementRecord",
+      "description": "Verified corporate achievement entry",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleAr": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "yearLabel": { "type": "string", "maxLength": 40 },
+        "categoryEn": { "type": "string", "maxLength": 100 },
+        "categoryAr": { "type": "string", "maxLength": 100 },
+        "descriptionEn": { "type": "string", "maxLength": 2000 },
+        "descriptionAr": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Published", "Draft"] }
+      },
+      "required": ["titleEn", "titleAr", "yearLabel", "status"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "MicroLand team member record",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nameAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "roleEn": { "type": "string", "maxLength": 200 },
+        "roleAr": { "type": "string", "maxLength": 200 },
+        "departmentEn": { "type": "string", "maxLength": 160 },
+        "departmentAr": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["nameEn", "nameAr", "roleEn", "roleAr", "isActive"]
+    },
+    "PressCoverageItem": {
+      "title": "PressCoverageItem",
+      "description": "Press interview and media coverage archive item",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "titleAr": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "outletEn": { "type": "string", "maxLength": 160 },
+        "outletAr": { "type": "string", "maxLength": 160 },
+        "publishedDate": { "type": "string", "maxLength": 40 },
+        "summaryEn": { "type": "string", "maxLength": 2000 },
+        "summaryAr": { "type": "string", "maxLength": 2000 },
+        "isPublished": { "type": "boolean" }
+      },
+      "required": ["titleEn", "titleAr", "outletEn", "outletAr", "publishedDate"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Attendee registration for a MicroLand event",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "eventTitle": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "registrationCode": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "organization": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Confirmed", "Pending", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventTitle", "registrationCode", "fullName", "email", "phone", "status", "createdAt"]
+    },
+    "CorporateProject": {
+      "title": "CorporateProject",
+      "description": "MicroLand flagship project or initiative",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 2, "maxLength": 140, "pattern": "^[a-z0-9-]+$" },
+        "titleEn": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "titleAr": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "descriptionEn": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "descriptionAr": { "type": "string", "minLength": 10, "maxLength": 10000 },
+        "domainEn": { "type": "string", "maxLength": 120 },
+        "domainAr": { "type": "string", "maxLength": 120 },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Planned"] },
+        "outcomesEn": { "type": "string", "maxLength": 2000 },
+        "outcomesAr": { "type": "string", "maxLength": 2000 },
+        "externalUrl": { "type": "string", "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "titleEn", "titleAr", "descriptionEn", "descriptionAr", "status"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Media gallery image, video, or PDF asset",
+      "type": "object",
+      "properties": {
+        "albumId": { "type": "string", "maxLength": 128 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "captionEn": { "type": "string", "maxLength": 400 },
+        "captionAr": { "type": "string", "maxLength": 400 },
+        "mediaType": { "type": "string", "enum": ["image", "video", "pdf"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "url": { "type": "string", "minLength": 3, "maxLength": 600 },
+        "isPrimary": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleAr", "mediaType", "category", "url"]
+    },
+    "MediaAlbum": {
+      "title": "MediaAlbum",
+      "description": "Media gallery album",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "descriptionEn": { "type": "string", "maxLength": 500 },
+        "descriptionAr": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 80 },
+        "coverImage": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleAr", "category"]
+    },
+    "PartnerOrg": {
+      "title": "PartnerOrg",
+      "description": "Corporate partner organization",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "nameAr": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "descriptionEn": { "type": "string", "maxLength": 600 },
+        "descriptionAr": { "type": "string", "maxLength": 600 },
+        "partnershipTypeEn": { "type": "string", "maxLength": 100 },
+        "partnershipTypeAr": { "type": "string", "maxLength": 100 },
+        "websiteUrl": { "type": "string", "maxLength": 400 },
+        "logoText": { "type": "string", "maxLength": 40 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["nameEn", "nameAr", "partnershipTypeEn", "partnershipTypeAr", "isActive"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public contact inquiry stored for admin follow-up",
+      "type": "object",
+      "properties": {
+        "trackingCode": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "organization": { "type": "string", "maxLength": 160 },
+        "messageType": { "type": "string", "enum": ["General Inquiry", "Collaboration Request", "Strategic Partnership", "Service Request", "Participation Invitation", "Media Inquiry", "Feedback"] },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "details": { "type": "string", "minLength": 10, "maxLength": 5000 },
+        "status": { "type": "string", "enum": ["New", "In Progress", "Replied", "Closed"] },
+        "adminReply": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingCode", "fullName", "email", "messageType", "subject", "details", "status", "createdAt"]
+    },
+    "Subscriber": {
+      "title": "Subscriber",
+      "description": "Newsletter subscriber",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "locale": { "type": "string", "enum": ["en", "ar"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "locale", "createdAt"]
+    },
+    "AdminRoleRecord": {
+      "title": "AdminRoleRecord",
+      "description": "Trusted RBAC role assignment document keyed by Firebase Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Platform Super Admin", "Micro Land Group Manager", "Sudan Esports Manager", "Conferences & Events Manager", "Content Editor", "Super Admin", "Content Manager", "Event Manager", "Administrator", "Editor", "Media Manager", "Events Manager", "Viewer"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "isActive"]
+    },
+    "EsportsProfile": {
+      "title": "EsportsProfile",
+      "description": "Sudan Esports Federation institutional profile",
+      "type": "object",
+      "properties": {
+        "federationNameEn": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "federationNameAr": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "overviewEn": { "type": "string", "minLength": 10, "maxLength": 6000 },
+        "overviewAr": { "type": "string", "minLength": 10, "maxLength": 6000 },
+        "presidentNameEn": { "type": "string", "maxLength": 200 },
+        "presidentNameAr": { "type": "string", "maxLength": 200 },
+        "statusNoteEn": { "type": "string", "maxLength": 1000 },
+        "statusNoteAr": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["federationNameEn", "federationNameAr", "overviewEn", "overviewAr"]
+    },
+    "EsportsEntity": {
+      "title": "EsportsEntity",
+      "description": "Verified Sudan Esports board member, tournament, competition, team, or participation entry",
+      "type": "object",
+      "properties": {
+        "entityType": { "type": "string", "enum": ["board_member", "tournament", "competition", "team", "participation"] },
+        "titleEn": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "titleAr": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "status": { "type": "string", "maxLength": 60 },
+        "isPublished": { "type": "boolean" }
+      },
+      "required": ["entityType", "titleEn", "titleAr", "status"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Administrative operation audit trail",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "action": { "type": "string", "maxLength": 100 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "entityType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Corporate site configuration"
+    },
+    "/domains/{domainId}": {
+      "schema": { "$ref": "#/entities/DomainItem" },
+      "description": "Corporate innovation and work domains"
+    },
+    "/news/{newsId}": {
+      "schema": { "$ref": "#/entities/NewsArticle" },
+      "description": "Bilingual corporate newsroom articles"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CorporateEvent" },
+      "description": "Corporate events, conferences, and workshops"
+    },
+    "/leadership_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/LeadershipProfile" },
+      "description": "Verified leadership biographies"
+    },
+    "/achievements/{achId}": {
+      "schema": { "$ref": "#/entities/AchievementRecord" },
+      "description": "Verified MicroLand achievements"
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "MicroLand team member directory"
+    },
+    "/press_coverage/{pressId}": {
+      "schema": { "$ref": "#/entities/PressCoverageItem" },
+      "description": "Press interviews and media coverage records"
+    },
+    "/event_registrations/{regId}": {
+      "schema": { "$ref": "#/entities/EventRegistration" },
+      "description": "Attendee registrations for events (PII protected)"
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CorporateProject" },
+      "description": "MicroLand flagship projects and initiatives"
+    },
+    "/albums/{albumId}": {
+      "schema": { "$ref": "#/entities/MediaAlbum" },
+      "description": "Media gallery albums"
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Media gallery images, videos, and PDFs"
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerOrg" },
+      "description": "Strategic partners and collaborating institutions"
+    },
+    "/contact_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Visitor contact messages (PII protected)"
+    },
+    "/subscribers/{subId}": {
+      "schema": { "$ref": "#/entities/Subscriber" },
+      "description": "Newsletter subscribers (PII protected)"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRoleRecord" },
+      "description": "RBAC admin roles registry"
+    },
+    "/esports_profile/{docId}": {
+      "schema": { "$ref": "#/entities/EsportsProfile" },
+      "description": "Sudan Esports Federation official profile"
+    },
+    "/esports_entities/{entityId}": {
+      "schema": { "$ref": "#/entities/EsportsEntity" },
+      "description": "Sudan Esports board members, tournaments, competitions, teams, and participations"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Audit logs of admin actions"
+    }
+  }
+}

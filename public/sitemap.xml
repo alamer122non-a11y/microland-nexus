@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/group</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/academy</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/esports</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/conferences</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/audio-courses</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/online-courses</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/about</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/leadership</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/achievements</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/news</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/events</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/projects</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/domains</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/media</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/partners</loc><changefreq>weekly</changefreq></url>
+  <url><loc>/contact</loc><changefreq>weekly</changefreq></url>
+</urlset>

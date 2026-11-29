@@ -1,0 +1,445 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { auth, googleAuthProvider } from '../lib/firebase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  fetchPublicPortalData,
+  resolveMyAdminRole,
+  seedInitialDataToFirestore,
+} from '../services/firestoreService';
+import {
+  fetchServerPublicPortal,
+  loginStaffApi,
+  submitFirstAdminBootstrap,
+  type StaffUserSession,
+} from '../services/cmsApiService';
+import { getSupabaseStaffSession, signOutSupabaseStaff } from '../services/supabasePortalService';
+import {
+  EMPTY_ESPORTS_PROFILE,
+  EMPTY_LEADERSHIP_PROFILE,
+  EMPTY_SITE_SETTINGS,
+  EVENT_CATEGORIES,
+  isAbortError,
+  isSuperAdminRole,
+} from '../utils/nexusLogic';
+import type {
+  AchievementRecord,
+  AdminRole,
+  AudioCourse,
+  AudioCourseRegistration,
+  CorporateEvent,
+  CorporateProject,
+  DomainItem,
+  EsportsEntityItem,
+  EsportsProfile,
+  EventCategoryItem,
+  Language,
+  LeadershipProfile,
+  MediaAlbum,
+  MediaAsset,
+  MicroLandGroupEntity,
+  NewsArticle,
+  OnlineCourse,
+  OnlineCourseJoinDetails,
+  OnlineCourseRegistration,
+  PartnerOrg,
+  PressCoverageItem,
+  SiteSettings,
+  TeamMember,
+} from '../types/nexus';
+
+interface AppContextValue {
+  lang: Language;
+  setLang: (next: Language) => void;
+  toggleLang: () => void;
+  pick: (en: string | undefined | null, ar: string | undefined | null) => string;
+  user: User | null;
+  authReady: boolean;
+  adminRole: AdminRole | null;
+  staffToken: string | null;
+  staffSession: StaffUserSession | null;
+  activeActor: { uid: string; email: string; displayName: string; role: AdminRole; authSource: 'google' | 'local' } | null;
+  signInWithGoogle: () => Promise<void>;
+  loginWithStaffCredentials: (email: string, password: string) => Promise<void>;
+  bootstrapFirstSuperAdmin: (email: string, displayName: string, password: string) => Promise<void>;
+  signOutUser: () => Promise<void>;
+  settings: SiteSettings;
+  domains: DomainItem[];
+  news: NewsArticle[];
+  events: CorporateEvent[];
+  projects: CorporateProject[];
+  albums: MediaAlbum[];
+  media: MediaAsset[];
+  partners: PartnerOrg[];
+  leadershipProfile: LeadershipProfile;
+  achievements: AchievementRecord[];
+  teamMembers: TeamMember[];
+  pressCoverage: PressCoverageItem[];
+  categories: EventCategoryItem[];
+  esportsProfile: EsportsProfile;
+  esportsEntities: EsportsEntityItem[];
+  fromCloud: boolean;
+  loading: boolean;
+  loadError: string | null;
+  refreshPortalData: () => Promise<void>;
+  audioAccessRegistration: AudioCourseRegistration | null;
+  setAudioAccessRegistration: (reg: AudioCourseRegistration | null) => void;
+  onlineCourses: OnlineCourse[];
+  groupEntities: MicroLandGroupEntity[];
+  audioCourses: AudioCourse[];
+  onlineAccessGrants: Record<string, { registration: OnlineCourseRegistration; joinDetails: OnlineCourseJoinDetails }>;
+  grantOnlineCourseAccess: (grant: { registration: OnlineCourseRegistration; joinDetails: OnlineCourseJoinDetails }) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Language>('ar');
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
+
+  // Security: Local staff token & session strictly kept in React memory ONLY (never localStorage)
+  const [staffToken, setStaffToken] = useState<string | null>(null);
+  const [staffSession, setStaffSession] = useState<StaffUserSession | null>(null);
+
+  const [settings, setSettings] = useState<SiteSettings>(EMPTY_SITE_SETTINGS);
+  const [domains, setDomains] = useState<DomainItem[]>([]);
+  const [news, setNews] = useState<NewsArticle[]>([]);
+  const [events, setEvents] = useState<CorporateEvent[]>([]);
+  const [projects, setProjects] = useState<CorporateProject[]>([]);
+  const [albums, setAlbums] = useState<MediaAlbum[]>([]);
+  const [media, setMedia] = useState<MediaAsset[]>([]);
+  const [partners, setPartners] = useState<PartnerOrg[]>([]);
+  const [leadershipProfile, setLeadershipProfile] = useState<LeadershipProfile>(EMPTY_LEADERSHIP_PROFILE);
+  const [achievements, setAchievements] = useState<AchievementRecord[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [pressCoverage, setPressCoverage] = useState<PressCoverageItem[]>([]);
+  const [categories, setCategories] = useState<EventCategoryItem[]>(EVENT_CATEGORIES);
+  const [esportsProfile, setEsportsProfile] = useState<EsportsProfile>(EMPTY_ESPORTS_PROFILE);
+  const [esportsEntities, setEsportsEntities] = useState<EsportsEntityItem[]>([]);
+  const [audioAccessRegistration, setAudioAccessRegistration] = useState<AudioCourseRegistration | null>(null);
+  const [onlineCourses, setOnlineCourses] = useState<OnlineCourse[]>([]);
+  const [groupEntities, setGroupEntities] = useState<MicroLandGroupEntity[]>([]);
+  const [audioCourses, setAudioCourses] = useState<AudioCourse[]>([]);
+  const [onlineAccessGrants, setOnlineAccessGrants] = useState<
+    Record<string, { registration: OnlineCourseRegistration; joinDetails: OnlineCourseJoinDetails }>
+  >({});
+
+  const [fromCloud, setFromCloud] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const portalAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      portalAbortRef.current?.abort();
+    };
+  }, []);
+
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+    document.documentElement.lang = next;
+    document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'en' ? 'ar' : 'en');
+  }, [lang, setLang]);
+
+  const pick = useCallback(
+    (en: string | undefined | null, ar: string | undefined | null) => {
+      if (lang === 'ar') return (ar && ar.trim()) || en || '';
+      return (en && en.trim()) || ar || '';
+    },
+    [lang],
+  );
+
+  const refreshPortalData = useCallback(async () => {
+    portalAbortRef.current?.abort();
+    const controller = new AbortController();
+    portalAbortRef.current = controller;
+
+    if (mountedRef.current) {
+      setLoading(true);
+      setLoadError(null);
+    }
+
+    try {
+      const serverData = await fetchServerPublicPortal(controller.signal).catch((err) => {
+        if (isAbortError(err)) throw err;
+        return null;
+      });
+      if (controller.signal.aborted || !mountedRef.current) return;
+
+      const cloudData =
+        !isSupabaseConfigured && (!serverData || auth.currentUser)
+          ? await fetchPublicPortalData().catch((err) => {
+              if (isAbortError(err)) return null;
+              return null;
+            })
+          : null;
+      if (controller.signal.aborted || !mountedRef.current) return;
+
+      if (serverData) {
+        setSettings(serverData.settings);
+        setDomains(serverData.domains);
+        setNews(serverData.news);
+        setEvents(serverData.events);
+        setProjects(serverData.projects);
+        setMedia(serverData.media);
+        setPartners(serverData.partners);
+        setLeadershipProfile(serverData.leadershipProfile);
+        setAchievements(serverData.achievements);
+        setTeamMembers(serverData.teamMembers);
+        setPressCoverage(serverData.pressCoverage);
+        setCategories(serverData.categories || EVENT_CATEGORIES);
+        if (serverData.esportsProfile) {
+          setEsportsProfile(serverData.esportsProfile);
+        }
+        setEsportsEntities(serverData.esportsEntities || []);
+        if (serverData.onlineCourses) {
+          setOnlineCourses(serverData.onlineCourses);
+        }
+        if (serverData.groupEntities) {
+          setGroupEntities(serverData.groupEntities);
+        }
+        if (serverData.audioCourses) {
+          setAudioCourses(serverData.audioCourses);
+        }
+      }
+      if (cloudData) {
+        if (!serverData && cloudData.fromCloud) {
+          setSettings(cloudData.settings);
+          setDomains(cloudData.domains);
+          setNews(cloudData.news);
+          setEvents(cloudData.events);
+          setProjects(cloudData.projects);
+          setMedia(cloudData.media);
+          setPartners(cloudData.partners);
+        }
+        setAlbums(cloudData.albums);
+        setFromCloud(cloudData.fromCloud || Boolean(serverData));
+      } else {
+        setFromCloud(Boolean(serverData));
+      }
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted || !mountedRef.current) {
+        return;
+      }
+      setLoadError(err instanceof Error ? err.message : 'Unable to connect to portal database.');
+    } finally {
+      if (mountedRef.current && portalAbortRef.current === controller) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  useEffect(() => {
+    void refreshPortalData();
+  }, [refreshPortalData]);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && supabase) {
+      let cancelled = false;
+      const syncSupabase = async () => {
+        try {
+          const staff = await getSupabaseStaffSession();
+          if (cancelled || !mountedRef.current) return;
+          if (staff) {
+            setStaffToken('supabase-session');
+            setStaffSession(staff);
+            setAdminRole(staff.role);
+          } else {
+            setStaffToken(null);
+            setStaffSession(null);
+            setAdminRole(null);
+          }
+        } catch {
+          if (!cancelled && mountedRef.current) {
+            setStaffToken(null);
+            setStaffSession(null);
+            setAdminRole(null);
+          }
+        } finally {
+          if (!cancelled && mountedRef.current) {
+            setAuthReady(true);
+          }
+        }
+      };
+
+      void syncSupabase();
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange(() => {
+        void syncSupabase();
+      });
+
+      return () => {
+        cancelled = true;
+        subscription.unsubscribe();
+      };
+    }
+
+    let cancelled = false;
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      if (cancelled || !mountedRef.current) return;
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (nextUser && nextUser.email) {
+        try {
+          const role = await resolveMyAdminRole(nextUser.uid, nextUser.email);
+          if (cancelled || !mountedRef.current) return;
+          setAdminRole(role);
+          if (isSuperAdminRole(role)) {
+            const seeded = await seedInitialDataToFirestore(nextUser.uid, nextUser.email);
+            if (seeded && !cancelled && mountedRef.current) {
+              await refreshPortalData();
+            }
+          }
+        } catch (err) {
+          if (!isAbortError(err) && !cancelled && mountedRef.current) {
+            setAdminRole(null);
+          }
+        }
+      } else {
+        setAdminRole(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [refreshPortalData]);
+
+  const signInWithGoogle = useCallback(async () => {
+    try {
+      await signInWithPopup(auth, googleAuthProvider);
+    } catch (err) {
+      const code = (err as { code?: unknown } | null)?.code;
+      if (
+        isAbortError(err) ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        return;
+      }
+      throw err;
+    }
+  }, []);
+
+  const loginWithStaffCredentials = useCallback(async (email: string, password: string) => {
+    const res = await loginStaffApi(email, password);
+    setStaffToken(res.token);
+    setStaffSession(res.user);
+  }, []);
+
+  const bootstrapFirstSuperAdmin = useCallback(async (email: string, displayName: string, password: string) => {
+    const res = await submitFirstAdminBootstrap({ email, displayName, password });
+    setStaffToken(res.token);
+    setStaffSession(res.user);
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    setStaffToken(null);
+    setStaffSession(null);
+    setAdminRole(null);
+    if (isSupabaseConfigured) {
+      await signOutSupabaseStaff().catch(() => null);
+      return;
+    }
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch (err) {
+        if (!isAbortError(err)) throw err;
+      }
+    }
+  }, []);
+
+  const activeActor = staffSession
+    ? staffSession
+    : user && adminRole
+      ? {
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || user.email || 'Staff User',
+          role: adminRole,
+          authSource: 'google' as const,
+        }
+      : null;
+
+  const grantOnlineCourseAccess = useCallback(
+    (grant: { registration: OnlineCourseRegistration; joinDetails: OnlineCourseJoinDetails }) => {
+      setOnlineAccessGrants((prev) => ({
+        ...prev,
+        [grant.joinDetails.courseId]: grant,
+      }));
+    },
+    [],
+  );
+
+  return (
+    <AppContext.Provider
+      value={{
+        lang,
+        setLang,
+        toggleLang,
+        pick,
+        user,
+        authReady,
+        adminRole: activeActor?.role ?? adminRole,
+        staffToken,
+        staffSession,
+        activeActor,
+        signInWithGoogle,
+        loginWithStaffCredentials,
+        bootstrapFirstSuperAdmin,
+        signOutUser,
+        settings,
+        domains,
+        news,
+        events,
+        projects,
+        albums,
+        media,
+        partners,
+        leadershipProfile,
+        achievements,
+        teamMembers,
+        pressCoverage,
+        categories,
+        esportsProfile,
+        esportsEntities,
+        fromCloud,
+        loading,
+        loadError,
+        refreshPortalData,
+        audioAccessRegistration,
+        setAudioAccessRegistration,
+        onlineCourses,
+        groupEntities,
+        audioCourses,
+        onlineAccessGrants,
+        grantOnlineCourseAccess,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

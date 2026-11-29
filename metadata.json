@@ -1,0 +1,6 @@
+{
+  "name": "MicroLand Nexus",
+  "description": "Official Corporate Digital Platform of MicroLand Group — Connecting Ideas. Creating Impact.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

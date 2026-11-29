@@ -1,0 +1,507 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document for startup health check
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrappedSuperAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'alamer122non@gmail.com';
+    }
+    function adminDocExists() {
+      return isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function adminRole() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role;
+    }
+    function isActiveAdminDoc() {
+      return adminDocExists() && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.isActive == true;
+    }
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || (isActiveAdminDoc() && adminRole() in ['Platform Super Admin', 'Super Admin']);
+    }
+    function hasRole(allowedRoles) {
+      return isSuperAdmin() || (isActiveAdminDoc() && adminRole() in allowedRoles);
+    }
+    function isAnyStaff() {
+      return hasRole([
+        'Platform Super Admin', 'Micro Land Group Manager', 'Sudan Esports Manager',
+        'Conferences & Events Manager', 'Content Editor',
+        'Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Editor', 'Media Manager', 'Events Manager'
+      ]);
+    }
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidSlug(val) {
+      return val is string && val.size() >= 2 && val.size() <= 140 && val.matches('^[a-z0-9\\-]+$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['siteNameEn', 'siteNameAr', 'heroTitleEn', 'heroTitleAr', 'contactEmail']) &&
+        data.keys().hasOnly([
+          'siteNameEn', 'siteNameAr', 'taglineEn', 'taglineAr',
+          'heroTitleEn', 'heroTitleAr', 'heroDescEn', 'heroDescAr',
+          'aboutEn', 'aboutAr', 'visionEn', 'visionAr', 'missionEn', 'missionAr',
+          'contactEmail', 'contactPhone', 'addressEn', 'addressAr',
+          'primaryColor', 'accentColor', 'seoTitle', 'seoDescription',
+          'socialLinks', 'stats', 'updatedAt'
+        ]) &&
+        isNonEmptyStr(data.siteNameEn, 120) &&
+        isNonEmptyStr(data.siteNameAr, 120) &&
+        isNonEmptyStr(data.heroTitleEn, 180) &&
+        isNonEmptyStr(data.heroTitleAr, 180) &&
+        isNonEmptyStr(data.contactEmail, 160) &&
+        isOptStr(data, 'taglineEn', 160) &&
+        isOptStr(data, 'taglineAr', 160) &&
+        isOptStr(data, 'heroDescEn', 1000) &&
+        isOptStr(data, 'heroDescAr', 1000) &&
+        isOptStr(data, 'aboutEn', 4000) &&
+        isOptStr(data, 'aboutAr', 4000) &&
+        isOptStr(data, 'visionEn', 1500) &&
+        isOptStr(data, 'visionAr', 1500) &&
+        isOptStr(data, 'missionEn', 1500) &&
+        isOptStr(data, 'missionAr', 1500) &&
+        isOptStr(data, 'contactPhone', 60) &&
+        isOptStr(data, 'addressEn', 250) &&
+        isOptStr(data, 'addressAr', 250) &&
+        isOptStr(data, 'primaryColor', 20) &&
+        isOptStr(data, 'accentColor', 20) &&
+        isOptStr(data, 'seoTitle', 160) &&
+        isOptStr(data, 'seoDescription', 300);
+    }
+
+    function isValidDomain(data) {
+      return data.keys().hasAll(['slug', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr', 'isActive']) &&
+        data.keys().hasOnly(['slug', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr', 'iconName', 'displayOrder', 'isActive', 'updatedAt']) &&
+        isValidSlug(data.slug) &&
+        isNonEmptyStr(data.titleEn, 160) &&
+        isNonEmptyStr(data.titleAr, 160) &&
+        isNonEmptyStr(data.descriptionEn, 1500) &&
+        isNonEmptyStr(data.descriptionAr, 1500) &&
+        data.isActive is bool &&
+        isOptStr(data, 'iconName', 50);
+    }
+
+    function isValidNews(data) {
+      return data.keys().hasAll(['slug', 'titleEn', 'titleAr', 'contentEn', 'contentAr', 'contentType', 'status']) &&
+        data.keys().hasOnly([
+          'slug', 'section', 'titleEn', 'titleAr', 'subtitleEn', 'subtitleAr',
+          'contentEn', 'contentAr', 'contentType', 'categoryEn', 'categoryAr',
+          'coverImage', 'gallery', 'videoUrl', 'authorName', 'tags',
+          'seoTitle', 'seoDescription', 'status', 'publishedAt', 'scheduledAt',
+          'isHidden', 'createdBy', 'updatedBy', 'deletedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        isNonEmptyStr(data.titleEn, 220) &&
+        isNonEmptyStr(data.titleAr, 220) &&
+        isNonEmptyStr(data.contentEn, 25000) &&
+        isNonEmptyStr(data.contentAr, 25000) &&
+        data.contentType in ['Group News', 'Official Announcement', 'Initiative', 'Achievement', 'Report', 'Article', 'Tech News', 'Partnership'] &&
+        data.status in ['Draft', 'Pending Review', 'Published', 'Scheduled', 'Archived'] &&
+        isOptStr(data, 'section', 40) &&
+        isOptStr(data, 'subtitleEn', 300) &&
+        isOptStr(data, 'subtitleAr', 300) &&
+        isOptStr(data, 'categoryEn', 80) &&
+        isOptStr(data, 'categoryAr', 80) &&
+        isOptStr(data, 'coverImage', 600) &&
+        isOptStr(data, 'videoUrl', 600) &&
+        isOptStr(data, 'authorName', 120) &&
+        isOptStr(data, 'seoTitle', 160) &&
+        isOptStr(data, 'seoDescription', 300);
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['slug', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr', 'eventType', 'eventDate', 'status']) &&
+        data.keys().hasOnly([
+          'slug', 'section', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr',
+          'eventType', 'categorySlug', 'isConference', 'coverImage', 'gallery',
+          'videoUrl', 'livestreamUrl', 'eventDate', 'displayDateEn', 'displayDateAr',
+          'startTime', 'endTime', 'locationEn', 'locationAr', 'mapUrl',
+          'organizerEn', 'organizerAr', 'agenda', 'speakers', 'sponsors',
+          'papers', 'attachments', 'pressCoverage', 'outcomesEn', 'outcomesAr',
+          'recommendationsEn', 'recommendationsAr', 'capacity', 'registeredCount',
+          'status', 'scheduledAt', 'isHidden', 'createdBy', 'updatedBy', 'deletedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        isNonEmptyStr(data.titleEn, 220) &&
+        isNonEmptyStr(data.titleAr, 220) &&
+        isNonEmptyStr(data.descriptionEn, 10000) &&
+        isNonEmptyStr(data.descriptionAr, 10000) &&
+        isNonEmptyStr(data.eventType, 80) &&
+        isNonEmptyStr(data.eventDate, 40) &&
+        data.status in ['Upcoming', 'Ongoing', 'Completed', 'Postponed', 'Cancelled', 'Draft'] &&
+        isOptStr(data, 'section', 40) &&
+        isOptStr(data, 'coverImage', 600) &&
+        isOptStr(data, 'startTime', 40) &&
+        isOptStr(data, 'endTime', 40) &&
+        isOptStr(data, 'locationEn', 250) &&
+        isOptStr(data, 'locationAr', 250) &&
+        isOptStr(data, 'mapUrl', 500) &&
+        isOptStr(data, 'organizerEn', 160) &&
+        isOptStr(data, 'organizerAr', 160);
+    }
+
+    function isValidRegistration(data) {
+      return data.keys().hasAll(['eventId', 'eventTitle', 'registrationCode', 'fullName', 'email', 'phone', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['eventId', 'eventTitle', 'registrationCode', 'fullName', 'email', 'phone', 'organization', 'notes', 'status', 'createdAt']) &&
+        isValidId(data.eventId) &&
+        isNonEmptyStr(data.eventTitle, 220) &&
+        isNonEmptyStr(data.registrationCode, 40) &&
+        isNonEmptyStr(data.fullName, 140) &&
+        isNonEmptyStr(data.email, 160) &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        isNonEmptyStr(data.phone, 40) &&
+        data.status in ['Confirmed', 'Pending', 'Cancelled'] &&
+        isOptStr(data, 'organization', 160) &&
+        isOptStr(data, 'notes', 1000);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['slug', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr', 'status']) &&
+        data.keys().hasOnly([
+          'slug', 'titleEn', 'titleAr', 'descriptionEn', 'descriptionAr',
+          'domainEn', 'domainAr', 'coverImage', 'gallery', 'videoUrl',
+          'startDate', 'status', 'outcomesEn', 'outcomesAr', 'partners', 'externalUrl', 'featured', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSlug(data.slug) &&
+        isNonEmptyStr(data.titleEn, 220) &&
+        isNonEmptyStr(data.titleAr, 220) &&
+        isNonEmptyStr(data.descriptionEn, 10000) &&
+        isNonEmptyStr(data.descriptionAr, 10000) &&
+        data.status in ['Active', 'Completed', 'Planned'] &&
+        isOptStr(data, 'domainEn', 120) &&
+        isOptStr(data, 'domainAr', 120) &&
+        isOptStr(data, 'coverImage', 600) &&
+        isOptStr(data, 'videoUrl', 600) &&
+        isOptStr(data, 'startDate', 40) &&
+        isOptStr(data, 'outcomesEn', 2000) &&
+        isOptStr(data, 'outcomesAr', 2000) &&
+        isOptStr(data, 'externalUrl', 500);
+    }
+
+    function isValidAlbum(data) {
+      return data.keys().hasAll(['titleEn', 'titleAr', 'category']) &&
+        data.keys().hasOnly(['titleEn', 'titleAr', 'descriptionEn', 'descriptionAr', 'category', 'coverImage', 'createdAt', 'updatedAt']) &&
+        isNonEmptyStr(data.titleEn, 160) &&
+        isNonEmptyStr(data.titleAr, 160) &&
+        isNonEmptyStr(data.category, 80) &&
+        isOptStr(data, 'descriptionEn', 500) &&
+        isOptStr(data, 'descriptionAr', 500) &&
+        isOptStr(data, 'coverImage', 600);
+    }
+
+    function isValidMedia(data) {
+      return data.keys().hasAll(['titleEn', 'titleAr', 'mediaType', 'category', 'url']) &&
+        data.keys().hasOnly(['albumId', 'eventId', 'titleEn', 'titleAr', 'captionEn', 'captionAr', 'mediaType', 'category', 'url', 'isPrimary', 'deletedAt', 'createdAt', 'updatedAt']) &&
+        isNonEmptyStr(data.titleEn, 160) &&
+        isNonEmptyStr(data.titleAr, 160) &&
+        data.mediaType in ['image', 'video', 'pdf'] &&
+        isNonEmptyStr(data.category, 80) &&
+        isNonEmptyStr(data.url, 600) &&
+        isOptStr(data, 'albumId', 128) &&
+        isOptStr(data, 'eventId', 128) &&
+        isOptStr(data, 'captionEn', 400) &&
+        isOptStr(data, 'captionAr', 400);
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll(['nameEn', 'nameAr', 'partnershipTypeEn', 'partnershipTypeAr', 'isActive']) &&
+        data.keys().hasOnly(['nameEn', 'nameAr', 'descriptionEn', 'descriptionAr', 'partnershipTypeEn', 'partnershipTypeAr', 'websiteUrl', 'logoText', 'logoUrl', 'isActive', 'displayOrder', 'updatedAt']) &&
+        isNonEmptyStr(data.nameEn, 160) &&
+        isNonEmptyStr(data.nameAr, 160) &&
+        isNonEmptyStr(data.partnershipTypeEn, 100) &&
+        isNonEmptyStr(data.partnershipTypeAr, 100) &&
+        data.isActive is bool &&
+        isOptStr(data, 'descriptionEn', 600) &&
+        isOptStr(data, 'descriptionAr', 600) &&
+        isOptStr(data, 'websiteUrl', 400) &&
+        isOptStr(data, 'logoText', 40) &&
+        isOptStr(data, 'logoUrl', 600);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['trackingCode', 'fullName', 'email', 'messageType', 'subject', 'details', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['trackingCode', 'fullName', 'email', 'phone', 'organization', 'messageType', 'subject', 'details', 'status', 'adminReply', 'createdAt', 'updatedAt']) &&
+        isNonEmptyStr(data.trackingCode, 40) &&
+        isNonEmptyStr(data.fullName, 140) &&
+        isNonEmptyStr(data.email, 160) &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.messageType in ['General Inquiry', 'Collaboration Request', 'Strategic Partnership', 'Service Request', 'Participation Invitation', 'Media Inquiry', 'Feedback'] &&
+        isNonEmptyStr(data.subject, 220) &&
+        isNonEmptyStr(data.details, 5000) &&
+        data.status in ['New', 'In Progress', 'Replied', 'Closed'] &&
+        isOptStr(data, 'phone', 40) &&
+        isOptStr(data, 'organization', 160) &&
+        isOptStr(data, 'adminReply', 3000);
+    }
+
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email', 'locale', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'locale', 'createdAt']) &&
+        isNonEmptyStr(data.email, 160) &&
+        data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$') &&
+        data.locale in ['en', 'ar'];
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'isActive']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'isActive', 'authSource', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isNonEmptyStr(data.email, 160) &&
+        data.role in [
+          'Platform Super Admin', 'Micro Land Group Manager', 'Sudan Esports Manager',
+          'Conferences & Events Manager', 'Content Editor',
+          'Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Editor', 'Media Manager', 'Events Manager', 'Viewer'
+        ] &&
+        data.isActive is bool &&
+        isOptStr(data, 'displayName', 120);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'action', 'entityType', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt']) &&
+        isNonEmptyStr(data.actorUid, 128) &&
+        isNonEmptyStr(data.actorEmail, 160) &&
+        isNonEmptyStr(data.action, 100) &&
+        isNonEmptyStr(data.entityType, 80) &&
+        isNonEmptyStr(data.summary, 500) &&
+        isOptStr(data, 'entityId', 128);
+    }
+
+    function isValidLeadershipProfile(data) {
+      return data.keys().hasAll(['slug', 'fullNameEn', 'fullNameAr', 'overviewEn', 'overviewAr']) &&
+        isValidSlug(data.slug) &&
+        isNonEmptyStr(data.fullNameEn, 200) &&
+        isNonEmptyStr(data.fullNameAr, 200) &&
+        isNonEmptyStr(data.overviewEn, 10000) &&
+        isNonEmptyStr(data.overviewAr, 10000);
+    }
+
+    function isValidAchievement(data) {
+      return data.keys().hasAll(['titleEn', 'titleAr', 'yearLabel', 'status']) &&
+        isNonEmptyStr(data.titleEn, 220) &&
+        isNonEmptyStr(data.titleAr, 220) &&
+        data.status in ['Published', 'Draft'];
+    }
+
+    function isValidTeamMember(data) {
+      return data.keys().hasAll(['nameEn', 'nameAr', 'roleEn', 'roleAr', 'isActive']) &&
+        isNonEmptyStr(data.nameEn, 160) &&
+        isNonEmptyStr(data.nameAr, 160) &&
+        data.isActive is bool;
+    }
+
+    function isValidPressCoverage(data) {
+      return data.keys().hasAll(['titleEn', 'titleAr', 'outletEn', 'outletAr', 'publishedDate']) &&
+        isNonEmptyStr(data.titleEn, 240) &&
+        isNonEmptyStr(data.titleAr, 240);
+    }
+
+    // --- Collection Rules ---
+    match /site_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidSiteSettings(incoming());
+      allow delete: if isValidId(settingId) && isSuperAdmin();
+    }
+
+    match /domains/{domainId} {
+      allow get: if isValidId(domainId) && (existing().isActive == true || isAnyStaff());
+      allow list: if existing().isActive == true || isAnyStaff();
+      allow create, update: if isValidId(domainId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Editor']) && isValidDomain(incoming());
+      allow delete: if isValidId(domainId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /news/{newsId} {
+      allow get: if isValidId(newsId) && (existing().status == 'Published' || isAnyStaff());
+      allow list: if existing().status == 'Published' || isAnyStaff();
+      allow create, update: if isValidId(newsId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Editor']) && isValidNews(incoming());
+      allow delete: if isValidId(newsId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Editor']);
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create: if isValidId(eventId) && hasRole(['Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Events Manager']) && isValidEvent(incoming());
+      allow update, delete: if isValidId(eventId) && isValidEvent(incoming()) && (
+        hasRole(['Super Admin', 'Content Manager', 'Administrator']) ||
+        (hasRole(['Event Manager', 'Events Manager']) && (!('createdBy' in existing()) || existing().createdBy == request.auth.uid))
+      );
+    }
+
+    match /leadership_profiles/{profileId} {
+      allow get: if isValidId(profileId);
+      allow list: if true;
+      allow create, update: if isValidId(profileId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidLeadershipProfile(incoming());
+      allow delete: if isValidId(profileId) && isSuperAdmin();
+    }
+
+    match /achievements/{achId} {
+      allow get: if isValidId(achId) && (existing().status == 'Published' || isAnyStaff());
+      allow list: if existing().status == 'Published' || isAnyStaff();
+      allow create, update: if isValidId(achId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidAchievement(incoming());
+      allow delete: if isValidId(achId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isValidId(memberId) && (existing().isActive == true || isAnyStaff());
+      allow list: if existing().isActive == true || isAnyStaff();
+      allow create, update: if isValidId(memberId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidTeamMember(incoming());
+      allow delete: if isValidId(memberId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /press_coverage/{pressId} {
+      allow get: if isValidId(pressId);
+      allow list: if true;
+      allow create, update: if isValidId(pressId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidPressCoverage(incoming());
+      allow delete: if isValidId(pressId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /event_registrations/{regId} {
+      allow get: if isValidId(regId) && hasRole(['Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Events Manager']);
+      allow list: if hasRole(['Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Events Manager']);
+      allow create: if isValidId(regId) && isValidRegistration(incoming()) &&
+        incoming().status == 'Confirmed' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(regId) && hasRole(['Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Events Manager']) &&
+        isValidRegistration(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes']);
+      allow delete: if isValidId(regId) && hasRole(['Super Admin', 'Administrator', 'Events Manager']);
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create, update: if isValidId(projectId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Editor']) && isValidProject(incoming());
+      allow delete: if isValidId(projectId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /albums/{albumId} {
+      allow get: if isValidId(albumId);
+      allow list: if true;
+      allow create, update: if isValidId(albumId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Media Manager']) && isValidAlbum(incoming());
+      allow delete: if isValidId(albumId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Media Manager']);
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create, update: if isValidId(mediaId) && hasRole(['Super Admin', 'Content Manager', 'Event Manager', 'Administrator', 'Media Manager', 'Events Manager']) && isValidMedia(incoming());
+      allow delete: if isValidId(mediaId) && hasRole(['Super Admin', 'Content Manager', 'Administrator', 'Media Manager']);
+    }
+
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && (existing().isActive == true || isAnyStaff());
+      allow list: if existing().isActive == true || isAnyStaff();
+      allow create, update: if isValidId(partnerId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) && isValidPartner(incoming());
+      allow delete: if isValidId(partnerId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+    }
+
+    match /contact_messages/{msgId} {
+      allow get: if isValidId(msgId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+      allow list: if hasRole(['Super Admin', 'Content Manager', 'Administrator']);
+      allow create: if isValidId(msgId) && isValidContactMessage(incoming()) &&
+        incoming().status == 'New' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(msgId) && hasRole(['Super Admin', 'Content Manager', 'Administrator']) &&
+        isValidContactMessage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isValidId(msgId) && hasRole(['Super Admin', 'Administrator']);
+    }
+
+    match /subscribers/{subId} {
+      allow get: if isValidId(subId) && hasRole(['Super Admin', 'Administrator']);
+      allow list: if hasRole(['Super Admin', 'Administrator']);
+      allow create: if isValidId(subId) && isValidSubscriber(incoming()) &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(subId) && hasRole(['Super Admin', 'Administrator']);
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && ((isSignedIn() && request.auth.uid == adminUid) || isAnyStaff());
+      allow list: if isAnyStaff();
+      allow create, update: if isValidId(adminUid) && isSuperAdmin() && isValidAdminRecord(incoming()) && incoming().uid == adminUid;
+      allow delete: if isValidId(adminUid) && isSuperAdmin();
+    }
+
+    function isValidEsportsProfile(data) {
+      return data.keys().hasAll(['federationNameEn', 'federationNameAr', 'overviewEn', 'overviewAr']) &&
+        data.keys().hasOnly([
+          'federationNameEn', 'federationNameAr', 'overviewEn', 'overviewAr',
+          'visionEn', 'visionAr', 'missionEn', 'missionAr',
+          'presidentNameEn', 'presidentNameAr', 'presidentTitleEn', 'presidentTitleAr',
+          'presidentBioEn', 'presidentBioAr', 'presidentPhoto', 'statusNoteEn', 'statusNoteAr',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        isNonEmptyStr(data.federationNameEn, 200) &&
+        isNonEmptyStr(data.federationNameAr, 200) &&
+        isNonEmptyStr(data.overviewEn, 6000) &&
+        isNonEmptyStr(data.overviewAr, 6000);
+    }
+
+    function isValidEsportsEntity(data) {
+      return data.keys().hasAll(['entityType', 'titleEn', 'titleAr', 'status']) &&
+        data.keys().hasOnly([
+          'entityType', 'titleEn', 'titleAr', 'subtitleEn', 'subtitleAr',
+          'period', 'status', 'detailsEn', 'detailsAr', 'imageUrl',
+          'metadata', 'displayOrder', 'isPublished', 'createdBy', 'updatedBy',
+          'deletedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.entityType in ['board_member', 'tournament', 'competition', 'team', 'participation'] &&
+        isNonEmptyStr(data.titleEn, 220) &&
+        isNonEmptyStr(data.titleAr, 220) &&
+        isNonEmptyStr(data.status, 60);
+    }
+
+    match /esports_profile/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create, update: if isValidId(docId) && hasRole(['Platform Super Admin', 'Sudan Esports Manager', 'Super Admin']) && isValidEsportsProfile(incoming());
+      allow delete: if isValidId(docId) && isSuperAdmin();
+    }
+
+    match /esports_entities/{entityId} {
+      allow get: if isValidId(entityId) && (existing().isPublished == true || hasRole(['Platform Super Admin', 'Sudan Esports Manager', 'Super Admin']));
+      allow list: if existing().isPublished == true || hasRole(['Platform Super Admin', 'Sudan Esports Manager', 'Super Admin']);
+      allow create, update: if isValidId(entityId) && hasRole(['Platform Super Admin', 'Sudan Esports Manager', 'Super Admin']) && isValidEsportsEntity(incoming());
+      allow delete: if isValidId(entityId) && hasRole(['Platform Super Admin', 'Sudan Esports Manager', 'Super Admin']);
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && hasRole(['Platform Super Admin', 'Super Admin', 'Administrator']);
+      allow list: if hasRole(['Platform Super Admin', 'Super Admin', 'Administrator']);
+      allow create: if isValidId(logId) && isAnyStaff() && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+    }
+  }
+}
