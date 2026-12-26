@@ -179,8 +179,8 @@ export function AdminUsersManager({
       notify(
         isSupabaseConfigured
           ? lang === 'ar'
-            ? 'تم اعتماد البريد الإداري والصلاحية في قاعدة البيانات. أنشئ المستخدم الآن من Supabase Auth ليتمكن من الدخول.'
-            : 'Staff email and role pre-authorized. Invite/add the user in Supabase Auth to activate login.'
+            ? 'تم إنشاء حساب المشرف وتفعيل الدخول بنجاح. يمكنه تسجيل الدخول الآن بنفس البريد وكلمة المرور.'
+            : 'Staff account created and login activated. They can sign in now with the selected email and password.'
           : lang === 'ar'
             ? 'تم إنشاء حساب المشرف وتشفير كلمة المرور بنجاح'
             : 'Staff account created securely',
@@ -219,13 +219,13 @@ export function AdminUsersManager({
           <p className="text-xs font-bold text-[#102C50]">
             {isSupabaseConfigured
               ? lang === 'ar'
-                ? 'اعتماد مشرف جديد (أضف البريد الإلكتروني والصلاحية هنا أولاً، ثم فعّل الحساب عبر Supabase Auth — دون كشف أي مفاتيح سرية بالمتصفح)'
-                : 'Pre-Authorize Staff Account (Assign verified email & RBAC role here, then create/invite user inside Supabase Dashboard -> Authentication -> Users)'
+                ? 'إنشاء حساب مشرف جديد وتفعيل الدخول فوراً (ينشئ حساب Supabase Auth مؤكداً ويربطه بالصلاحية دون مغادرة المنصة)'
+                : 'Create & Activate Staff Account (creates a confirmed Supabase Auth user and binds the RBAC role instantly without leaving the platform)'
               : lang === 'ar'
                 ? 'إضافة حساب مشرف جديد (كلمة مرور قوية لا تقل عن 10 خانات مع أحرف كبيرة وصغيرة وأرقام)'
                 : 'Add Staff Account (Min 10 chars, Upper/Lowercase + Digit)'}
           </p>
-          <div className={`grid grid-cols-1 ${isSupabaseConfigured ? 'md:grid-cols-3' : 'md:grid-cols-4'} gap-4`}>
+          <div className={`grid grid-cols-1 ${isSupabaseConfigured ? 'md:grid-cols-2 xl:grid-cols-4' : 'md:grid-cols-4'} gap-4`}>
             <input
               required
               type="email"
@@ -241,16 +241,20 @@ export function AdminUsersManager({
               onChange={(e) => setDisplayName(e.target.value)}
               className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
             />
-            {!isSupabaseConfigured && (
-              <input
-                required
-                type="password"
-                placeholder={lang === 'ar' ? 'كلمة المرور' : 'Strong Password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
-              />
-            )}
+            <input
+              required
+              type="password"
+              minLength={10}
+              autoComplete="new-password"
+              placeholder={
+                lang === 'ar'
+                  ? 'كلمة المرور (10+ خانات، أحرف كبيرة وصغيرة ورقم)'
+                  : 'Password (10+ chars, upper/lower/digit)'
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="px-3 py-2 border border-slate-200 rounded-lg text-sm"
+            />
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as AdminRole)}
@@ -274,8 +278,8 @@ export function AdminUsersManager({
                 ? '...'
                 : isSupabaseConfigured
                   ? lang === 'ar'
-                    ? 'اعتماد صلاحية المشرف'
-                    : 'Pre-Authorize Staff Role'
+                    ? 'إنشاء حساب المشرف'
+                    : 'Create Staff Account'
                   : lang === 'ar'
                     ? 'إنشاء حساب المشرف'
                     : 'Create Admin Account'}

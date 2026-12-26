@@ -1787,48 +1787,50 @@ export async function deleteSupabaseOnlineRegistration(id: string): Promise<void
   await writeSupabaseAudit('DELETE_ONLINE_REG', 'online_course_registrations', id, `Archived online registrant ${id}`);
 }
 
-export async function createSupabasePreauthorizedStaff(payload: {
+export async function createSupabaseStaffAccount(payload: {
   email: string;
   displayName: string;
   role: AdminRole;
+  password: string;
 }): Promise<AdminRoleRecord> {
   const sb = requireSupabase();
-  const cleanEmail = payload.email.trim().toLowerCase();
-  const { data: roleRow, error: roleError } = await sb
-    .from('admin_roles')
-    .select('id, name')
-    .eq('name', payload.role)
-    .maybeSingle();
+  const { data, error } = await sb.functions.invoke('admin-create-staff', {
+    body: {
+      email: payload.email.trim().toLowerCase(),
+      displayName: payload.displayName.trim(),
+      role: payload.role,
+      password: payload.password,
+    },
+  });
 
-  if (roleError || !roleRow) {
-    throw new Error(`Role not found in database: ${payload.role}`);
+  if (error) {
+    let message = error.message || 'Unable to create staff account.';
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === 'function') {
+      let serverMessage: string | undefined;
+      try {
+        const body = (await context.clone().json()) as { error?: string; message?: string };
+        serverMessage = body?.error || body?.message;
+      } catch {
+        // Non-JSON error response (for example when the function is not deployed).
+      }
+      if (context.status === 404) {
+        message =
+          'Staff creation service is not deployed yet. Deploy the admin-create-staff Edge Function first.';
+      } else if (serverMessage) {
+        message = serverMessage;
+      }
+    }
+    throw new Error(message);
   }
 
-  const id = `adm-${crypto.randomUUID().slice(0, 10)}`;
-  const { data, error } = await sb
-    .from('admin_users')
-    .insert({
-      id,
-      email: cleanEmail,
-      display_name: payload.displayName.trim(),
-      role_id: roleRow.id,
-      is_active: true,
-    })
-    .select('*')
-    .single();
+  if (!data || !data.user) {
+    throw new Error(
+      (data as { error?: string } | null)?.error || 'Staff creation service returned no user.',
+    );
+  }
 
-  if (error) throw new Error(error.message);
-  await writeSupabaseAudit('AUTHORIZE_STAFF', 'admin_users', id, `Pre-authorized ${cleanEmail} as ${payload.role}`);
-
-  return {
-    uid: data.id,
-    email: data.email,
-    displayName: data.display_name,
-    role: payload.role,
-    isActive: true,
-    authSource: 'local',
-    createdAt: data.created_at,
-  };
+  return data.user as AdminRoleRecord;
 }
 
 export async function updateSupabaseStaffUser(

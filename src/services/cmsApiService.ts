@@ -2,7 +2,7 @@ import { auth } from '../lib/firebase';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   changeSupabaseStaffPassword,
-  createSupabasePreauthorizedStaff,
+  createSupabaseStaffAccount,
   deleteSupabaseAchievement,
   deleteSupabaseAudioRegistration,
   deleteSupabaseContactMessage,
@@ -365,10 +365,11 @@ export async function createStaffUserApi(
   staffToken: string | null,
 ): Promise<AdminRoleRecord> {
   if (isSupabaseConfigured) {
-    return createSupabasePreauthorizedStaff({
+    return createSupabaseStaffAccount({
       email: payload.email,
       displayName: payload.displayName,
       role: payload.role,
+      password: payload.password,
     });
   }
   const res = await apiJson<{ user: AdminRoleRecord }>(
