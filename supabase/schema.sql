@@ -622,9 +622,6 @@ AS $$
     WHEN 'Super Admin' THEN TRUE
     WHEN 'Administrator' THEN TRUE
     WHEN 'Content Manager' THEN TRUE
-    WHEN 'Content Editor' THEN TRUE
-    WHEN 'Editor' THEN TRUE
-    WHEN 'Media Manager' THEN TRUE
     WHEN 'Micro Land Group Manager' THEN COALESCE(p_section, 'micro_land_group') = 'micro_land_group'
     WHEN 'Sudan Esports Manager' THEN COALESCE(p_section, 'sudan_esports') = 'sudan_esports'
     WHEN 'Conferences & Events Manager' THEN COALESCE(p_section, 'micro_land_conferences') = 'micro_land_conferences'
@@ -632,6 +629,97 @@ AS $$
     WHEN 'Events Manager' THEN COALESCE(p_section, 'micro_land_conferences') = 'micro_land_conferences'
     ELSE FALSE
   END;
+$$;
+
+-- Resolve the owning track of an event for child-table RLS (speakers, sponsors, media).
+CREATE OR REPLACE FUNCTION public.event_section(p_event_id TEXT)
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT section FROM public.events WHERE id = p_event_id LIMIT 1;
+$$;
+
+-- Narrow content-role helpers keep Content Editor / Editor / Media Manager
+-- limited to the content tables exposed by the admin navigation.
+CREATE OR REPLACE FUNCTION public.can_manage_news(p_section TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.can_manage_section(p_section)
+    OR public.current_admin_role() IN ('Content Editor', 'Editor');
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_manage_media(p_section TEXT)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.can_manage_section(p_section)
+    OR public.current_admin_role() IN ('Content Editor', 'Editor', 'Media Manager');
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_manage_registrations()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.current_admin_role() IN (
+    'Platform Super Admin',
+    'Super Admin',
+    'Administrator',
+    'Content Manager',
+    'Micro Land Group Manager',
+    'Sudan Esports Manager',
+    'Conferences & Events Manager',
+    'Event Manager',
+    'Events Manager'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_manage_online_courses()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.current_admin_role() IN (
+    'Platform Super Admin',
+    'Super Admin',
+    'Administrator',
+    'Content Manager',
+    'Micro Land Group Manager',
+    'Sudan Esports Manager',
+    'Conferences & Events Manager',
+    'Event Manager',
+    'Events Manager'
+  );
+$$;
+
+CREATE OR REPLACE FUNCTION public.can_manage_messages()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT public.current_admin_role() IN (
+    'Platform Super Admin',
+    'Super Admin',
+    'Administrator',
+    'Content Manager',
+    'Micro Land Group Manager'
+  );
 $$;
 
 -- Securely binds authenticated Supabase Auth user ONLY to a pre-authorized admin_users record
@@ -670,7 +758,10 @@ BEGIN
     AND r.status = 'Active'
     AND (
       u.auth_uid = v_uid
-      OR (u.auth_uid IS NULL AND LOWER(u.email) = LOWER(v_email) AND v_confirmed IS NOT NULL)
+      OR (
+        LOWER(u.email) = LOWER(v_email)
+        AND v_confirmed IS NOT NULL
+      )
     )
   LIMIT 1;
 
@@ -920,13 +1011,43 @@ DROP POLICY IF EXISTS p_blobs_public_read ON public.cms_blobs;
 CREATE POLICY p_blobs_public_read ON public.cms_blobs FOR SELECT USING (TRUE);
 DROP POLICY IF EXISTS p_blobs_admin_write ON public.cms_blobs;
 CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
-  USING (public.is_active_admin() AND (key <> 'site_settings' OR public.is_super_admin() OR public.current_admin_role() IN ('Administrator', 'Micro Land Group Manager')))
-  WITH CHECK (public.is_active_admin() AND (key <> 'site_settings' OR public.is_super_admin() OR public.current_admin_role() IN ('Administrator', 'Micro Land Group Manager')));
+  USING (
+    public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Content Manager')
+    OR (
+      key IN ('projects', 'domains')
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Editor')
+    )
+    OR (
+      key = 'partners'
+      AND public.current_admin_role() = 'Micro Land Group Manager'
+    )
+    OR (
+      key = 'site_settings'
+      AND public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Micro Land Group Manager')
+    )
+  )
+  WITH CHECK (
+    public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Content Manager')
+    OR (
+      key IN ('projects', 'domains')
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Editor')
+    )
+    OR (
+      key = 'partners'
+      AND public.current_admin_role() = 'Micro Land Group Manager'
+    )
+    OR (
+      key = 'site_settings'
+      AND public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Micro Land Group Manager')
+    )
+  );
 
 DROP POLICY IF EXISTS p_cats_public_read ON public.event_categories;
 CREATE POLICY p_cats_public_read ON public.event_categories FOR SELECT USING (deleted_at IS NULL);
 DROP POLICY IF EXISTS p_cats_admin_write ON public.event_categories;
-CREATE POLICY p_cats_admin_write ON public.event_categories FOR ALL USING (public.is_active_admin()) WITH CHECK (public.is_active_admin());
+CREATE POLICY p_cats_admin_write ON public.event_categories FOR ALL
+  USING (public.can_manage_section('micro_land_conferences'))
+  WITH CHECK (public.can_manage_section('micro_land_conferences'));
 
 -- Events, Speakers, Sponsors
 DROP POLICY IF EXISTS p_events_public_read ON public.events;
@@ -940,30 +1061,38 @@ CREATE POLICY p_events_admin_write ON public.events FOR ALL
 DROP POLICY IF EXISTS p_speakers_read ON public.event_speakers;
 CREATE POLICY p_speakers_read ON public.event_speakers FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_speakers_write ON public.event_speakers;
-CREATE POLICY p_speakers_write ON public.event_speakers FOR ALL USING (public.is_active_admin()) WITH CHECK (public.is_active_admin());
+CREATE POLICY p_speakers_write ON public.event_speakers FOR ALL
+  USING (public.can_manage_section(public.event_section(event_id)))
+  WITH CHECK (public.can_manage_section(public.event_section(event_id)));
 
 DROP POLICY IF EXISTS p_sponsors_read ON public.event_sponsors;
 CREATE POLICY p_sponsors_read ON public.event_sponsors FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_sponsors_write ON public.event_sponsors;
-CREATE POLICY p_sponsors_write ON public.event_sponsors FOR ALL USING (public.is_active_admin()) WITH CHECK (public.is_active_admin());
+CREATE POLICY p_sponsors_write ON public.event_sponsors FOR ALL
+  USING (public.can_manage_section(public.event_section(event_id)))
+  WITH CHECK (public.can_manage_section(public.event_section(event_id)));
 
 -- Media Library & Albums
 DROP POLICY IF EXISTS p_albums_read ON public.media_albums;
 CREATE POLICY p_albums_read ON public.media_albums FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_albums_write ON public.media_albums;
-CREATE POLICY p_albums_write ON public.media_albums FOR ALL USING (public.is_active_admin()) WITH CHECK (public.is_active_admin());
+CREATE POLICY p_albums_write ON public.media_albums FOR ALL
+  USING (public.can_manage_media('micro_land_group'))
+  WITH CHECK (public.can_manage_media('micro_land_group'));
 
 DROP POLICY IF EXISTS p_media_read ON public.media_library;
 CREATE POLICY p_media_read ON public.media_library FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_media_write ON public.media_library;
 CREATE POLICY p_media_write ON public.media_library FOR ALL
-  USING (public.can_manage_section(section))
-  WITH CHECK (public.can_manage_section(section));
+  USING (public.can_manage_media(section))
+  WITH CHECK (public.can_manage_media(section));
 
 DROP POLICY IF EXISTS p_event_media_read ON public.event_media;
 CREATE POLICY p_event_media_read ON public.event_media FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_event_media_write ON public.event_media;
-CREATE POLICY p_event_media_write ON public.event_media FOR ALL USING (public.is_active_admin()) WITH CHECK (public.is_active_admin());
+CREATE POLICY p_event_media_write ON public.event_media FOR ALL
+  USING (public.can_manage_media(public.event_section(event_id)))
+  WITH CHECK (public.can_manage_media(public.event_section(event_id)));
 
 -- News
 DROP POLICY IF EXISTS p_news_read ON public.news;
@@ -971,16 +1100,16 @@ CREATE POLICY p_news_read ON public.news FOR SELECT
   USING ((deleted_at IS NULL AND is_hidden = FALSE AND (status = 'Published' OR (status = 'Scheduled' AND scheduled_at <= NOW()))) OR public.is_active_admin());
 DROP POLICY IF EXISTS p_news_write ON public.news;
 CREATE POLICY p_news_write ON public.news FOR ALL
-  USING (public.can_manage_section(section))
-  WITH CHECK (public.can_manage_section(section));
+  USING (public.can_manage_news(section))
+  WITH CHECK (public.can_manage_news(section));
 
 -- Leadership, Achievements, Team, Press
 DROP POLICY IF EXISTS p_leadership_read ON public.leadership_profiles;
 CREATE POLICY p_leadership_read ON public.leadership_profiles FOR SELECT USING (deleted_at IS NULL OR public.is_active_admin());
 DROP POLICY IF EXISTS p_leadership_write ON public.leadership_profiles;
 CREATE POLICY p_leadership_write ON public.leadership_profiles FOR ALL
-  USING (public.can_manage_section('micro_land_group'))
-  WITH CHECK (public.can_manage_section('micro_land_group'));
+  USING (public.can_manage_section('micro_land_group') OR public.current_admin_role() = 'Editor')
+  WITH CHECK (public.can_manage_section('micro_land_group') OR public.current_admin_role() = 'Editor');
 
 DROP POLICY IF EXISTS p_achievements_read ON public.achievements;
 CREATE POLICY p_achievements_read ON public.achievements FOR SELECT
@@ -1027,28 +1156,42 @@ DROP POLICY IF EXISTS p_online_courses_read ON public.online_courses;
 CREATE POLICY p_online_courses_read ON public.online_courses FOR SELECT
   USING ((deleted_at IS NULL AND is_hidden = FALSE) OR public.is_active_admin());
 DROP POLICY IF EXISTS p_online_courses_write ON public.online_courses;
-CREATE POLICY p_online_courses_write ON public.online_courses FOR ALL
-  USING (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor')
-  WITH CHECK (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor');
+DROP POLICY IF EXISTS p_online_courses_manage ON public.online_courses;
+CREATE POLICY p_online_courses_manage ON public.online_courses FOR ALL
+  USING (public.can_manage_online_courses())
+  WITH CHECK (public.can_manage_online_courses());
 
 DROP POLICY IF EXISTS p_online_rooms_admin_only ON public.online_course_rooms;
-CREATE POLICY p_online_rooms_admin_only ON public.online_course_rooms FOR ALL
-  USING (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor')
-  WITH CHECK (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor');
+DROP POLICY IF EXISTS p_online_rooms_admin_read ON public.online_course_rooms;
+CREATE POLICY p_online_rooms_admin_read ON public.online_course_rooms FOR SELECT
+  USING (public.is_active_admin());
+DROP POLICY IF EXISTS p_online_rooms_manage ON public.online_course_rooms;
+CREATE POLICY p_online_rooms_manage ON public.online_course_rooms FOR ALL
+  USING (public.can_manage_online_courses())
+  WITH CHECK (public.can_manage_online_courses());
 
--- PII Tables: Public INSERT ONLY (no public SELECT/UPDATE/DELETE)
+-- PII Tables: Public INSERT ONLY (no public SELECT/UPDATE/DELETE).
+-- All active staff can read for workspace loading; mutations stay role-scoped.
 DROP POLICY IF EXISTS p_ev_regs_admin ON public.event_registrations;
-CREATE POLICY p_ev_regs_admin ON public.event_registrations FOR ALL
-  USING (public.is_active_admin())
-  WITH CHECK (public.is_active_admin());
+DROP POLICY IF EXISTS p_ev_regs_admin_read ON public.event_registrations;
+CREATE POLICY p_ev_regs_admin_read ON public.event_registrations FOR SELECT
+  USING (public.is_active_admin());
+DROP POLICY IF EXISTS p_ev_regs_admin_write ON public.event_registrations;
+CREATE POLICY p_ev_regs_admin_write ON public.event_registrations FOR ALL
+  USING (public.can_manage_registrations())
+  WITH CHECK (public.can_manage_registrations());
 
 DROP POLICY IF EXISTS p_messages_public_insert ON public.contact_messages;
 CREATE POLICY p_messages_public_insert ON public.contact_messages FOR INSERT
   WITH CHECK (status = 'New' AND length(trim(full_name)) >= 2 AND email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 DROP POLICY IF EXISTS p_messages_admin ON public.contact_messages;
-CREATE POLICY p_messages_admin ON public.contact_messages FOR ALL
-  USING (public.is_active_admin())
-  WITH CHECK (public.is_active_admin());
+DROP POLICY IF EXISTS p_messages_admin_read ON public.contact_messages;
+CREATE POLICY p_messages_admin_read ON public.contact_messages FOR SELECT
+  USING (public.is_active_admin());
+DROP POLICY IF EXISTS p_messages_admin_write ON public.contact_messages;
+CREATE POLICY p_messages_admin_write ON public.contact_messages FOR ALL
+  USING (public.can_manage_messages())
+  WITH CHECK (public.can_manage_messages());
 
 DROP POLICY IF EXISTS p_subscribers_public_insert ON public.subscribers;
 CREATE POLICY p_subscribers_public_insert ON public.subscribers FOR INSERT
@@ -1064,14 +1207,22 @@ DROP POLICY IF EXISTS p_audio_regs_public_insert ON public.audio_course_registra
 CREATE POLICY p_audio_regs_public_insert ON public.audio_course_registrations FOR INSERT
   WITH CHECK (status = 'Active' AND length(trim(full_name)) >= 2 AND email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 DROP POLICY IF EXISTS p_audio_regs_admin ON public.audio_course_registrations;
-CREATE POLICY p_audio_regs_admin ON public.audio_course_registrations FOR ALL
-  USING (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor')
-  WITH CHECK (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor');
+DROP POLICY IF EXISTS p_audio_regs_admin_read ON public.audio_course_registrations;
+CREATE POLICY p_audio_regs_admin_read ON public.audio_course_registrations FOR SELECT
+  USING (public.is_active_admin());
+DROP POLICY IF EXISTS p_audio_regs_admin_write ON public.audio_course_registrations;
+CREATE POLICY p_audio_regs_admin_write ON public.audio_course_registrations FOR ALL
+  USING (public.can_manage_registrations())
+  WITH CHECK (public.can_manage_registrations());
 
 DROP POLICY IF EXISTS p_online_regs_admin ON public.online_course_registrations;
-CREATE POLICY p_online_regs_admin ON public.online_course_registrations FOR ALL
-  USING (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor')
-  WITH CHECK (public.is_active_admin() AND public.current_admin_role() <> 'Content Editor');
+DROP POLICY IF EXISTS p_online_regs_admin_read ON public.online_course_registrations;
+CREATE POLICY p_online_regs_admin_read ON public.online_course_registrations FOR SELECT
+  USING (public.is_active_admin());
+DROP POLICY IF EXISTS p_online_regs_admin_write ON public.online_course_registrations;
+CREATE POLICY p_online_regs_admin_write ON public.online_course_registrations FOR ALL
+  USING (public.can_manage_registrations())
+  WITH CHECK (public.can_manage_registrations());
 
 -- ----------------------------------------------------------------------------
 -- 10. SUPABASE STORAGE BUCKET (microland-media) & RBAC OBJECT POLICIES

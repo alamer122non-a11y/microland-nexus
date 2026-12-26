@@ -73,6 +73,45 @@ function asRecord(val: unknown): Record<string, string> {
   return {};
 }
 
+async function getSupabaseActorContext(): Promise<{
+  authUid: string;
+  adminId: string | null;
+  email: string;
+}> {
+  const sb = requireSupabase();
+  const {
+    data: { session },
+  } = await sb.auth.getSession();
+  if (!session?.user) {
+    throw new Error('No active staff session. Please sign in again.');
+  }
+
+  const { data: staffRow, error } = await sb
+    .from('admin_users')
+    .select('id')
+    .eq('auth_uid', session.user.id)
+    .is('deleted_at', null)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Unable to resolve staff profile: ${error.message}`);
+  }
+
+  return {
+    authUid: session.user.id,
+    adminId: (staffRow?.id as string | undefined) || null,
+    email: session.user.email || '',
+  };
+}
+
+async function getExistingRow(table: string, id: string | undefined): Promise<Record<string, any> | null> {
+  if (!id) return null;
+  const sb = requireSupabase();
+  const { data, error } = await sb.from(table).select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as Record<string, any> | null) || null;
+}
+
 function mapEventRow(row: Record<string, any>): CorporateEvent {
   return {
     id: row.id,
@@ -457,18 +496,23 @@ function mapAuditRow(row: Record<string, any>): AuditLog {
 
 async function writeSupabaseAudit(action: string, entityType: string, entityId: string, summary: string) {
   const sb = requireSupabase();
-  const {
-    data: { session },
-  } = await sb.auth.getSession();
-  if (!session?.user) return;
-  await sb.from('admin_activity_logs').insert({
-    id: `log-${crypto.randomUUID().slice(0, 12)}`,
-    actor_email: session.user.email || 'staff@microland.org',
-    action,
-    entity_type: entityType,
-    entity_id: entityId,
-    summary,
-  });
+  try {
+    const actor = await getSupabaseActorContext();
+    const { error } = await sb.from('admin_activity_logs').insert({
+      id: `log-${crypto.randomUUID().slice(0, 12)}`,
+      actor_id: actor.adminId,
+      actor_email: actor.email || 'staff@microland.org',
+      action,
+      entity_type: entityType,
+      entity_id: entityId,
+      summary,
+    });
+    if (error) {
+      console.warn(`[audit] Failed to record ${action}: ${error.message}`);
+    }
+  } catch (err) {
+    console.warn(`[audit] Failed to record ${action}:`, err);
+  }
 }
 
 // =========================================================================
@@ -788,9 +832,10 @@ export async function getSupabaseStaffSession(): Promise<StaffUserSession | null
   if (!session?.user) return null;
 
   const { data, error } = await supabase.rpc('claim_authorized_staff_session');
-  if (error || !data) {
-    return null;
+  if (error) {
+    throw new Error(`Unable to verify staff session: ${error.message}`);
   }
+  if (!data) return null;
   const staff = data as {
     id: string;
     email: string;
@@ -818,10 +863,18 @@ export async function loginSupabaseStaff(email: string, password: string): Promi
   });
   if (error) throw new Error(error.message);
 
-  const staff = await getSupabaseStaffSession();
+  let staff: StaffUserSession | null = null;
+  try {
+    staff = await getSupabaseStaffSession();
+  } catch (err) {
+    await sb.auth.signOut().catch(() => null);
+    throw err;
+  }
   if (!staff) {
     await sb.auth.signOut().catch(() => null);
-    throw new Error('Authenticated account does not hold an active administrative role.');
+    throw new Error(
+      'Authenticated account does not hold an active administrative role. Ensure the email is pre-authorized in Admin Users and confirmed in Supabase Auth.',
+    );
   }
   return staff;
 }
@@ -891,6 +944,39 @@ export async function fetchSupabaseAdminWorkspace(): Promise<AdminWorkspacePaylo
     sb.from('admin_roles').select('*').is('deleted_at', null),
     sb.from('admin_activity_logs').select('*').order('created_at', { ascending: false }).limit(120),
   ]);
+  const failedQueries = [
+    ['cms_blobs', blobsRes],
+    ['news', newsRes],
+    ['events', eventsRes],
+    ['event_speakers', speakersRes],
+    ['event_sponsors', sponsorsRes],
+    ['media_library', mediaRes],
+    ['leadership_profiles', leadershipRes],
+    ['achievements', achievementsRes],
+    ['team_members', teamRes],
+    ['press_coverage', pressRes],
+    ['event_categories', categoriesRes],
+    ['esports_profile', esportsProfileRes],
+    ['esports_entities', esportsEntitiesRes],
+    ['online_courses', onlineCoursesRes],
+    ['online_course_rooms', onlineRoomsRes],
+    ['event_registrations', registrationsRes],
+    ['contact_messages', messagesRes],
+    ['audio_course_registrations', audioRegsRes],
+    ['online_course_registrations', onlineRegsRes],
+    ['admin_users', adminsRes],
+    ['admin_roles', rolesRes],
+    ['admin_activity_logs', logsRes],
+  ]
+    .filter(([, res]) => Boolean((res as { error?: { message?: string } | null }).error))
+    .map(([name, res]) => {
+      const err = (res as { error?: { message?: string } }).error;
+      return `${name}: ${err?.message || 'query failed'}`;
+    });
+
+  if (failedQueries.length > 0) {
+    throw new Error(`Unable to load admin workspace. ${failedQueries.join(' | ')}`);
+  }
 
   const blobMap = new Map<string, unknown>();
   for (const row of blobsRes.data || []) {
@@ -965,56 +1051,65 @@ export async function fetchSupabaseAdminWorkspace(): Promise<AdminWorkspacePaylo
 
 export async function saveSupabaseEvent(payload: Partial<CorporateEvent>): Promise<CorporateEvent> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('events', payload.id);
   const id = payload.id || `ev-${crypto.randomUUID().slice(0, 10)}`;
-  const slug = payload.slug || createSlug(payload.titleEn || payload.titleAr || id, 'event');
+  const slug = payload.slug || existing?.slug || createSlug(payload.titleEn || payload.titleAr || id, 'event');
 
   const row = {
     id,
     slug,
-    section: payload.section || 'micro_land_conferences',
-    title_en: payload.titleEn || '',
-    title_ar: payload.titleAr || '',
-    description_en: payload.descriptionEn || '',
-    description_ar: payload.descriptionAr || '',
-    event_type: payload.eventType || 'Conference',
-    category_slug: payload.categorySlug || 'conferences',
-    is_conference: Boolean(payload.isConference),
-    cover_image: payload.coverImage || '',
-    gallery: payload.gallery || [],
-    video_url: payload.videoUrl || '',
-    livestream_url: payload.livestreamUrl || '',
-    event_date: payload.eventDate || new Date().toISOString().slice(0, 10),
-    display_date_en: payload.displayDateEn || '',
-    display_date_ar: payload.displayDateAr || '',
-    start_time: payload.startTime || '09:00',
-    end_time: payload.endTime || '17:00',
-    location_en: payload.locationEn || '',
-    location_ar: payload.locationAr || '',
-    map_url: payload.mapUrl || '',
-    organizer_en: payload.organizerEn || 'MicroLand Group',
-    organizer_ar: payload.organizerAr || 'مجموعة مايكرولاند',
-    agenda: payload.agenda || [],
-    papers: payload.papers || [],
-    attachments: payload.attachments || [],
-    outcomes_en: payload.outcomesEn || '',
-    outcomes_ar: payload.outcomesAr || '',
-    recommendations_en: payload.recommendationsEn || '',
-    recommendations_ar: payload.recommendationsAr || '',
-    capacity: Number(payload.capacity || 200),
-    status: payload.status || 'Upcoming',
-    scheduled_at: payload.scheduledAt || null,
-    is_hidden: Boolean(payload.isHidden),
+    section: payload.section ?? existing?.section ?? 'micro_land_conferences',
+    title_en: payload.titleEn ?? existing?.title_en ?? '',
+    title_ar: payload.titleAr ?? existing?.title_ar ?? '',
+    description_en: payload.descriptionEn ?? existing?.description_en ?? '',
+    description_ar: payload.descriptionAr ?? existing?.description_ar ?? '',
+    event_type: payload.eventType ?? existing?.event_type ?? 'Conference',
+    category_slug: payload.categorySlug ?? existing?.category_slug ?? 'conferences',
+    is_conference: payload.isConference ?? existing?.is_conference ?? false,
+    cover_image: payload.coverImage ?? existing?.cover_image ?? '',
+    gallery: payload.gallery ?? existing?.gallery ?? [],
+    video_url: payload.videoUrl ?? existing?.video_url ?? '',
+    livestream_url: payload.livestreamUrl ?? existing?.livestream_url ?? '',
+    event_date: payload.eventDate ?? existing?.event_date ?? new Date().toISOString().slice(0, 10),
+    display_date_en: payload.displayDateEn ?? existing?.display_date_en ?? '',
+    display_date_ar: payload.displayDateAr ?? existing?.display_date_ar ?? '',
+    start_time: payload.startTime ?? existing?.start_time ?? '09:00',
+    end_time: payload.endTime ?? existing?.end_time ?? '17:00',
+    location_en: payload.locationEn ?? existing?.location_en ?? '',
+    location_ar: payload.locationAr ?? existing?.location_ar ?? '',
+    map_url: payload.mapUrl ?? existing?.map_url ?? '',
+    organizer_en: payload.organizerEn ?? existing?.organizer_en ?? 'MicroLand Group',
+    organizer_ar: payload.organizerAr ?? existing?.organizer_ar ?? 'مجموعة مايكرولاند',
+    // Preserve agenda when a caller (e.g. wizard) does not submit it.
+    agenda: payload.agenda ?? existing?.agenda ?? [],
+    papers: payload.papers ?? existing?.papers ?? [],
+    attachments: payload.attachments ?? existing?.attachments ?? [],
+    outcomes_en: payload.outcomesEn ?? existing?.outcomes_en ?? '',
+    outcomes_ar: payload.outcomesAr ?? existing?.outcomes_ar ?? '',
+    recommendations_en: payload.recommendationsEn ?? existing?.recommendations_en ?? '',
+    recommendations_ar: payload.recommendationsAr ?? existing?.recommendations_ar ?? '',
+    capacity: payload.capacity !== undefined ? Number(payload.capacity) : existing?.capacity ?? 200,
+    status: payload.status ?? existing?.status ?? 'Upcoming',
+    scheduled_at: payload.scheduledAt !== undefined ? payload.scheduledAt || null : existing?.scheduled_at ?? null,
+    is_hidden: payload.isHidden ?? existing?.is_hidden ?? false,
+    created_by: existing?.created_by || actorId,
+    updated_by: actorId,
     deleted_at: null,
   };
 
   const { data, error } = await sb.from('events').upsert(row).select('*').single();
   if (error) throw new Error(error.message);
 
-  // Sync speakers/sponsors if supplied via event wizard
-  if (Array.isArray(payload.speakers) && payload.speakers.length > 0) {
+  // Sync speakers/sponsors when supplied via the event wizard or edit form.
+  if (Array.isArray(payload.speakers)) {
+    const keepIds = new Set<string>();
     for (const sp of payload.speakers) {
-      await sb.from('event_speakers').upsert({
-        id: sp.id || `spk-${crypto.randomUUID().slice(0, 8)}`,
+      const spId = sp.id || `spk-${crypto.randomUUID().slice(0, 8)}`;
+      keepIds.add(spId);
+      const { error: spError } = await sb.from('event_speakers').upsert({
+        id: spId,
         event_id: id,
         name_en: sp.nameEn,
         name_ar: sp.nameAr,
@@ -1029,12 +1124,30 @@ export async function saveSupabaseEvent(payload: Partial<CorporateEvent>): Promi
         photo_url: sp.photoUrl || '',
         deleted_at: null,
       });
+      if (spError) {
+        throw new Error(`Event saved, but syncing speakers failed: ${spError.message}`);
+      }
+    }
+    let removeQuery = sb
+      .from('event_speakers')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('event_id', id)
+      .is('deleted_at', null);
+    if (keepIds.size > 0) {
+      removeQuery = removeQuery.not('id', 'in', `(${Array.from(keepIds).join(',')})`);
+    }
+    const { error: removeError } = await removeQuery;
+    if (removeError) {
+      throw new Error(`Event saved, but removing old speakers failed: ${removeError.message}`);
     }
   }
-  if (Array.isArray(payload.sponsors) && payload.sponsors.length > 0) {
+  if (Array.isArray(payload.sponsors)) {
+    const keepIds = new Set<string>();
     for (const s of payload.sponsors) {
-      await sb.from('event_sponsors').upsert({
-        id: s.id || `spn-${crypto.randomUUID().slice(0, 8)}`,
+      const spnId = s.id || `spn-${crypto.randomUUID().slice(0, 8)}`;
+      keepIds.add(spnId);
+      const { error: spError } = await sb.from('event_sponsors').upsert({
+        id: spnId,
         event_id: id,
         name_en: s.nameEn,
         name_ar: s.nameAr,
@@ -1044,10 +1157,25 @@ export async function saveSupabaseEvent(payload: Partial<CorporateEvent>): Promi
         logo_url: s.logoUrl || '',
         deleted_at: null,
       });
+      if (spError) {
+        throw new Error(`Event saved, but syncing sponsors failed: ${spError.message}`);
+      }
+    }
+    let removeQuery = sb
+      .from('event_sponsors')
+      .update({ deleted_at: new Date().toISOString() })
+      .eq('event_id', id)
+      .is('deleted_at', null);
+    if (keepIds.size > 0) {
+      removeQuery = removeQuery.not('id', 'in', `(${Array.from(keepIds).join(',')})`);
+    }
+    const { error: removeError } = await removeQuery;
+    if (removeError) {
+      throw new Error(`Event saved, but removing old sponsors failed: ${removeError.message}`);
     }
   }
 
-  await writeSupabaseAudit(payload.id ? 'UPDATE_EVENT' : 'CREATE_EVENT', 'events', id, `Saved event: ${row.title_en}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_EVENT' : 'CREATE_EVENT', 'events', id, `Saved event: ${row.title_en}`);
   return mapEventRow(data);
 }
 
@@ -1060,39 +1188,45 @@ export async function deleteSupabaseEvent(id: string): Promise<void> {
 
 export async function saveSupabaseNews(payload: Partial<NewsArticle>): Promise<NewsArticle> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('news', payload.id);
   const id = payload.id || `news-${crypto.randomUUID().slice(0, 10)}`;
-  const slug = payload.slug || createSlug(payload.titleEn || payload.titleAr || id, 'news');
+  const slug = payload.slug || existing?.slug || createSlug(payload.titleEn || payload.titleAr || id, 'news');
 
   const row = {
     id,
     slug,
-    section: payload.section || 'micro_land_group',
-    title_en: payload.titleEn || '',
-    title_ar: payload.titleAr || '',
-    subtitle_en: payload.subtitleEn || '',
-    subtitle_ar: payload.subtitleAr || '',
-    content_en: payload.contentEn || '',
-    content_ar: payload.contentAr || '',
-    content_type: payload.contentType || 'Group News',
-    category_en: payload.categoryEn || 'Corporate',
-    category_ar: payload.categoryAr || 'المجموعة',
-    cover_image: payload.coverImage || '',
-    gallery: payload.gallery || [],
-    video_url: payload.videoUrl || '',
-    author_name: payload.authorName || 'MicroLand Editorial',
-    tags: payload.tags || [],
-    seo_title: payload.seoTitle || '',
-    seo_description: payload.seoDescription || '',
-    status: payload.status || 'Published',
-    published_at: payload.publishedAt || new Date().toISOString().slice(0, 10),
-    scheduled_at: payload.scheduledAt || null,
-    is_hidden: Boolean(payload.isHidden),
+    section: payload.section ?? existing?.section ?? 'micro_land_group',
+    title_en: payload.titleEn ?? existing?.title_en ?? '',
+    title_ar: payload.titleAr ?? existing?.title_ar ?? '',
+    subtitle_en: payload.subtitleEn ?? existing?.subtitle_en ?? '',
+    subtitle_ar: payload.subtitleAr ?? existing?.subtitle_ar ?? '',
+    content_en: payload.contentEn ?? existing?.content_en ?? '',
+    content_ar: payload.contentAr ?? existing?.content_ar ?? '',
+    content_type: payload.contentType ?? existing?.content_type ?? 'Group News',
+    category_en: payload.categoryEn ?? existing?.category_en ?? 'Corporate',
+    category_ar: payload.categoryAr ?? existing?.category_ar ?? 'المجموعة',
+    cover_image: payload.coverImage ?? existing?.cover_image ?? '',
+    gallery: payload.gallery ?? existing?.gallery ?? [],
+    video_url: payload.videoUrl ?? existing?.video_url ?? '',
+    author_id: existing?.author_id ?? null,
+    author_name: payload.authorName ?? existing?.author_name ?? 'MicroLand Editorial',
+    tags: payload.tags ?? existing?.tags ?? [],
+    seo_title: payload.seoTitle ?? existing?.seo_title ?? '',
+    seo_description: payload.seoDescription ?? existing?.seo_description ?? '',
+    status: payload.status ?? existing?.status ?? 'Published',
+    published_at: payload.publishedAt || existing?.published_at || new Date().toISOString().slice(0, 10),
+    scheduled_at: payload.scheduledAt !== undefined ? payload.scheduledAt || null : existing?.scheduled_at ?? null,
+    is_hidden: payload.isHidden ?? existing?.is_hidden ?? false,
+    created_by: existing?.created_by || actorId,
+    updated_by: actorId,
     deleted_at: null,
   };
 
   const { data, error } = await sb.from('news').upsert(row).select('*').single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit(payload.id ? 'UPDATE_NEWS' : 'CREATE_NEWS', 'news', id, `Saved news: ${row.title_en}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_NEWS' : 'CREATE_NEWS', 'news', id, `Saved news: ${row.title_en}`);
   return mapNewsRow(data);
 }
 
@@ -1135,6 +1269,7 @@ export async function deleteSupabaseSpeaker(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('event_speakers').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_SPEAKER', 'event_speakers', id, `Archived speaker ${id}`);
 }
 
 export async function saveSupabaseSponsor(payload: EventSponsor & { eventId: string }): Promise<EventSponsor> {
@@ -1164,32 +1299,38 @@ export async function deleteSupabaseSponsor(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('event_sponsors').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_SPONSOR', 'event_sponsors', id, `Archived sponsor ${id}`);
 }
 
 export async function saveSupabaseMedia(payload: Partial<MediaAsset>): Promise<MediaAsset> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('media_library', payload.id);
   const id = payload.id || `med-${crypto.randomUUID().slice(0, 10)}`;
   const { data, error } = await sb
     .from('media_library')
     .upsert({
       id,
-      album_id: payload.albumId || null,
-      event_id: payload.eventId || null,
-      section: payload.section || 'micro_land_group',
-      title_en: payload.titleEn || '',
-      title_ar: payload.titleAr || '',
-      caption_en: payload.captionEn || '',
-      caption_ar: payload.captionAr || '',
-      media_type: payload.mediaType || 'image',
-      category: payload.category || 'Conferences',
-      url: payload.url || '',
-      is_primary: Boolean(payload.isPrimary),
+      album_id: payload.albumId ?? existing?.album_id ?? null,
+      event_id: payload.eventId !== undefined ? payload.eventId || null : existing?.event_id ?? null,
+      section: payload.section ?? existing?.section ?? 'micro_land_group',
+      title_en: payload.titleEn ?? existing?.title_en ?? '',
+      title_ar: payload.titleAr ?? existing?.title_ar ?? '',
+      caption_en: payload.captionEn ?? existing?.caption_en ?? '',
+      caption_ar: payload.captionAr ?? existing?.caption_ar ?? '',
+      media_type: payload.mediaType ?? existing?.media_type ?? 'image',
+      category: payload.category ?? existing?.category ?? 'Conferences',
+      url: payload.url ?? existing?.url ?? '',
+      is_primary: payload.isPrimary ?? existing?.is_primary ?? false,
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
     .single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit('SAVE_MEDIA', 'media_library', id, `Saved media ${payload.titleEn}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_MEDIA' : 'CREATE_MEDIA', 'media_library', id, `Saved media ${payload.titleEn}`);
   return mapMediaRow(data);
 }
 
@@ -1202,6 +1343,9 @@ export async function deleteSupabaseMedia(id: string): Promise<void> {
 
 export async function saveSupabaseLeadership(payload: LeadershipProfile): Promise<LeadershipProfile> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('leadership_profiles', payload.id || 'nizar-hassan');
   const { data, error } = await sb
     .from('leadership_profiles')
     .upsert({
@@ -1216,6 +1360,8 @@ export async function saveSupabaseLeadership(payload: LeadershipProfile): Promis
       headline_stat_ar: payload.headlineStatAr || '',
       photo_url: payload.photoUrl || '',
       profile_data: payload,
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
@@ -1227,29 +1373,34 @@ export async function saveSupabaseLeadership(payload: LeadershipProfile): Promis
 
 export async function saveSupabaseAchievement(payload: Partial<AchievementRecord>): Promise<AchievementRecord> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('achievements', payload.id);
   const id = payload.id || `ach-${crypto.randomUUID().slice(0, 10)}`;
   const { data, error } = await sb
     .from('achievements')
     .upsert({
       id,
-      section: payload.section || 'micro_land_group',
-      title_en: payload.titleEn || '',
-      title_ar: payload.titleAr || '',
-      year_label: payload.yearLabel || '2026',
-      category_en: payload.categoryEn || 'Achievement',
-      category_ar: payload.categoryAr || 'إنجاز',
-      metric_value: payload.metricValue || '',
-      description_en: payload.descriptionEn || '',
-      description_ar: payload.descriptionAr || '',
-      source_note_en: payload.sourceNoteEn || '',
-      source_note_ar: payload.sourceNoteAr || '',
-      status: payload.status || 'Published',
+      section: payload.section ?? existing?.section ?? 'micro_land_group',
+      title_en: payload.titleEn ?? existing?.title_en ?? '',
+      title_ar: payload.titleAr ?? existing?.title_ar ?? '',
+      year_label: payload.yearLabel ?? existing?.year_label ?? '2026',
+      category_en: payload.categoryEn ?? existing?.category_en ?? 'Achievement',
+      category_ar: payload.categoryAr ?? existing?.category_ar ?? 'إنجاز',
+      metric_value: payload.metricValue ?? existing?.metric_value ?? '',
+      description_en: payload.descriptionEn ?? existing?.description_en ?? '',
+      description_ar: payload.descriptionAr ?? existing?.description_ar ?? '',
+      source_note_en: payload.sourceNoteEn ?? existing?.source_note_en ?? '',
+      source_note_ar: payload.sourceNoteAr ?? existing?.source_note_ar ?? '',
+      status: payload.status ?? existing?.status ?? 'Published',
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
     .single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit('SAVE_ACHIEVEMENT', 'achievements', id, `Saved achievement ${payload.titleEn}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_ACHIEVEMENT' : 'CREATE_ACHIEVEMENT', 'achievements', id, `Saved achievement ${payload.titleEn}`);
   return mapAchievementRow(data);
 }
 
@@ -1257,32 +1408,38 @@ export async function deleteSupabaseAchievement(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('achievements').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_ACHIEVEMENT', 'achievements', id, `Archived achievement ${id}`);
 }
 
 export async function saveSupabaseTeamMember(payload: Partial<TeamMember>): Promise<TeamMember> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('team_members', payload.id);
   const id = payload.id || `team-${crypto.randomUUID().slice(0, 10)}`;
   const { data, error } = await sb
     .from('team_members')
     .upsert({
       id,
-      name_en: payload.nameEn || '',
-      name_ar: payload.nameAr || '',
-      role_en: payload.roleEn || '',
-      role_ar: payload.roleAr || '',
-      department_en: payload.departmentEn || '',
-      department_ar: payload.departmentAr || '',
-      bio_en: payload.bioEn || '',
-      bio_ar: payload.bioAr || '',
-      photo_url: payload.photoUrl || '',
-      display_order: Number(payload.displayOrder || 1),
-      is_active: payload.isActive ?? true,
+      name_en: payload.nameEn ?? existing?.name_en ?? '',
+      name_ar: payload.nameAr ?? existing?.name_ar ?? '',
+      role_en: payload.roleEn ?? existing?.role_en ?? '',
+      role_ar: payload.roleAr ?? existing?.role_ar ?? '',
+      department_en: payload.departmentEn ?? existing?.department_en ?? '',
+      department_ar: payload.departmentAr ?? existing?.department_ar ?? '',
+      bio_en: payload.bioEn ?? existing?.bio_en ?? '',
+      bio_ar: payload.bioAr ?? existing?.bio_ar ?? '',
+      photo_url: payload.photoUrl ?? existing?.photo_url ?? '',
+      display_order: payload.displayOrder !== undefined ? Number(payload.displayOrder) : existing?.display_order ?? 1,
+      is_active: payload.isActive ?? existing?.is_active ?? true,
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
     .single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit('SAVE_TEAM', 'team_members', id, `Saved team member ${payload.nameEn}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_TEAM' : 'CREATE_TEAM', 'team_members', id, `Saved team member ${payload.nameEn}`);
   return mapTeamRow(data);
 }
 
@@ -1290,33 +1447,39 @@ export async function deleteSupabaseTeamMember(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('team_members').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_TEAM', 'team_members', id, `Archived team member ${id}`);
 }
 
 export async function saveSupabasePress(payload: Partial<PressCoverageItem>): Promise<PressCoverageItem> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('press_coverage', payload.id);
   const id = payload.id || `prs-${crypto.randomUUID().slice(0, 10)}`;
   const { data, error } = await sb
     .from('press_coverage')
     .upsert({
       id,
-      event_id: payload.eventId || null,
-      section: payload.section || 'micro_land_group',
-      title_en: payload.titleEn || '',
-      title_ar: payload.titleAr || '',
-      outlet_en: payload.outletEn || '',
-      outlet_ar: payload.outletAr || '',
-      published_date: payload.publishedDate || new Date().toISOString().slice(0, 10),
-      summary_en: payload.summaryEn || '',
-      summary_ar: payload.summaryAr || '',
-      article_url: payload.articleUrl || '',
-      image_url: payload.imageUrl || '',
-      is_published: payload.isPublished ?? true,
+      event_id: payload.eventId !== undefined ? payload.eventId || null : existing?.event_id ?? null,
+      section: payload.section ?? existing?.section ?? 'micro_land_group',
+      title_en: payload.titleEn ?? existing?.title_en ?? '',
+      title_ar: payload.titleAr ?? existing?.title_ar ?? '',
+      outlet_en: payload.outletEn ?? existing?.outlet_en ?? '',
+      outlet_ar: payload.outletAr ?? existing?.outlet_ar ?? '',
+      published_date: payload.publishedDate ?? existing?.published_date ?? new Date().toISOString().slice(0, 10),
+      summary_en: payload.summaryEn ?? existing?.summary_en ?? '',
+      summary_ar: payload.summaryAr ?? existing?.summary_ar ?? '',
+      article_url: payload.articleUrl ?? existing?.article_url ?? '',
+      image_url: payload.imageUrl ?? existing?.image_url ?? '',
+      is_published: payload.isPublished ?? existing?.is_published ?? true,
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
     .single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit('SAVE_PRESS', 'press_coverage', id, `Saved press ${payload.titleEn}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_PRESS' : 'CREATE_PRESS', 'press_coverage', id, `Saved press ${payload.titleEn}`);
   return mapPressRow(data);
 }
 
@@ -1324,6 +1487,7 @@ export async function deleteSupabasePress(id: string): Promise<void> {
   const sb = requireSupabase();
   const { error } = await sb.from('press_coverage').update({ deleted_at: new Date().toISOString() }).eq('id', id);
   if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_PRESS', 'press_coverage', id, `Archived press item ${id}`);
 }
 
 export async function saveSupabaseBlob(
@@ -1342,6 +1506,7 @@ export async function saveSupabaseBlob(
 
 export async function saveSupabaseEsportsProfile(payload: Partial<EsportsProfile>): Promise<EsportsProfile> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
   const parsed = esportsProfileSchema.parse(payload);
   const { data, error } = await sb
     .from('esports_profile')
@@ -1364,6 +1529,7 @@ export async function saveSupabaseEsportsProfile(payload: Partial<EsportsProfile
       president_photo: parsed.presidentPhoto,
       status_note_en: parsed.statusNoteEn,
       status_note_ar: parsed.statusNoteAr,
+      updated_by: actor.adminId || actor.authUid,
     })
     .select('*')
     .single();
@@ -1374,7 +1540,14 @@ export async function saveSupabaseEsportsProfile(payload: Partial<EsportsProfile
 
 export async function saveSupabaseEsportsEntity(payload: Partial<EsportsEntityItem>): Promise<EsportsEntityItem> {
   const sb = requireSupabase();
-  const parsed = esportsEntitySchema.parse(payload);
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
+  const existing = await getExistingRow('esports_entities', payload.id);
+  const parsed = esportsEntitySchema.parse({
+    ...payload,
+    metadata: payload.metadata ?? existing?.metadata ?? {},
+    displayOrder: payload.displayOrder ?? existing?.display_order ?? 1,
+  });
   const id = payload.id || `esp-${crypto.randomUUID().slice(0, 10)}`;
   const { data, error } = await sb
     .from('esports_entities')
@@ -1393,12 +1566,14 @@ export async function saveSupabaseEsportsEntity(payload: Partial<EsportsEntityIt
       metadata: parsed.metadata,
       display_order: parsed.displayOrder,
       is_published: parsed.isPublished,
+      created_by: existing?.created_by || actorId,
+      updated_by: actorId,
       deleted_at: null,
     })
     .select('*')
     .single();
   if (error) throw new Error(error.message);
-  await writeSupabaseAudit('SAVE_ESPORTS_ENTITY', 'esports_entities', id, `Saved ${parsed.entityType}: ${parsed.titleEn}`);
+  await writeSupabaseAudit(existing ? 'UPDATE_ESPORTS_ENTITY' : 'CREATE_ESPORTS_ENTITY', 'esports_entities', id, `Saved ${parsed.entityType}: ${parsed.titleEn}`);
   return mapEsportsEntityRow(data);
 }
 
@@ -1443,6 +1618,16 @@ export async function updateSupabaseContactMessage(
   return mapContactMessageRow(data);
 }
 
+export async function deleteSupabaseContactMessage(id: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb
+    .from('contact_messages')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id);
+  if (error) throw new Error(error.message);
+  await writeSupabaseAudit('DELETE_MESSAGE', 'contact_messages', id, `Archived inquiry ${id}`);
+}
+
 export async function updateSupabaseAudioRegistration(
   id: string,
   status: AudioRegistrationStatus,
@@ -1472,36 +1657,54 @@ export async function deleteSupabaseAudioRegistration(id: string): Promise<void>
 
 export async function saveSupabaseOnlineCourse(payload: Partial<OnlineCourse>): Promise<OnlineCourse> {
   const sb = requireSupabase();
+  const actor = await getSupabaseActorContext();
+  const actorId = actor.adminId || actor.authUid;
   const parsed = onlineCourseSchema.parse(payload);
+  const existingCourse = await getExistingRow('online_courses', parsed.id);
+  let previousRoom: Record<string, any> | null = null;
+  if (parsed.id) {
+    const { data: roomData, error: roomLookupError } = await sb
+      .from('online_course_rooms')
+      .select('*')
+      .eq('course_id', parsed.id)
+      .maybeSingle();
+    if (roomLookupError) throw new Error(roomLookupError.message);
+    previousRoom = (roomData as Record<string, any> | null) || null;
+  }
+
   const id = parsed.id || `onl-${crypto.randomUUID().slice(0, 10)}`;
   const safeUrl = sanitizeMeetingUrl(parsed.meetingUrl);
 
+  const courseValues = {
+    id,
+    code: parsed.code,
+    platform: parsed.platform,
+    title_en: parsed.titleEn,
+    title_ar: parsed.titleAr,
+    category_en: parsed.categoryEn,
+    category_ar: parsed.categoryAr,
+    instructor_en: parsed.instructorEn,
+    instructor_ar: parsed.instructorAr,
+    entity_en: parsed.entityEn,
+    entity_ar: parsed.entityAr,
+    session_date: parsed.sessionDate,
+    time_label: parsed.timeLabel,
+    duration_hours: parsed.durationHours,
+    summary_en: parsed.summaryEn,
+    summary_ar: parsed.summaryAr,
+    topics_en: parsed.topicsEn,
+    topics_ar: parsed.topicsAr,
+    has_meeting_link: Boolean(safeUrl),
+    status: parsed.status,
+    is_hidden: parsed.isHidden,
+    created_by: existingCourse?.created_by || actorId,
+    updated_by: actorId,
+    deleted_at: null,
+  };
+
   const { data: courseRow, error: courseError } = await sb
     .from('online_courses')
-    .upsert({
-      id,
-      code: parsed.code,
-      platform: parsed.platform,
-      title_en: parsed.titleEn,
-      title_ar: parsed.titleAr,
-      category_en: parsed.categoryEn,
-      category_ar: parsed.categoryAr,
-      instructor_en: parsed.instructorEn,
-      instructor_ar: parsed.instructorAr,
-      entity_en: parsed.entityEn,
-      entity_ar: parsed.entityAr,
-      session_date: parsed.sessionDate,
-      time_label: parsed.timeLabel,
-      duration_hours: parsed.durationHours,
-      summary_en: parsed.summaryEn,
-      summary_ar: parsed.summaryAr,
-      topics_en: parsed.topicsEn,
-      topics_ar: parsed.topicsAr,
-      has_meeting_link: Boolean(safeUrl),
-      status: parsed.status,
-      is_hidden: parsed.isHidden,
-      deleted_at: null,
-    })
+    .upsert(courseValues)
     .select('*')
     .single();
 
@@ -1517,9 +1720,33 @@ export async function saveSupabaseOnlineCourse(payload: Partial<OnlineCourse>): 
     .select('*')
     .single();
 
-  if (roomError) throw new Error(roomError.message);
+  if (roomError) {
+    // Compensate so a failed room write never leaves a half-saved course.
+    const rollbackProblems: string[] = [];
+    if (existingCourse) {
+      const { error: restoreCourseError } = await sb.from('online_courses').upsert(existingCourse);
+      if (restoreCourseError) rollbackProblems.push(`course restore failed: ${restoreCourseError.message}`);
+      if (previousRoom) {
+        const { error: restoreRoomError } = await sb.from('online_course_rooms').upsert(previousRoom);
+        if (restoreRoomError) rollbackProblems.push(`room restore failed: ${restoreRoomError.message}`);
+      }
+    } else {
+      const { error: archiveError } = await sb
+        .from('online_courses')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id);
+      if (archiveError) rollbackProblems.push(`new course cleanup failed: ${archiveError.message}`);
+    }
+    if (rollbackProblems.length > 0) {
+      console.error('[online-courses] Rollback failed:', rollbackProblems);
+      throw new Error(
+        `Course room could not be saved and rollback was incomplete (${rollbackProblems.join('; ')}). Original error: ${roomError.message}`,
+      );
+    }
+    throw new Error(`Course room could not be saved; changes were rolled back. ${roomError.message}`);
+  }
 
-  await writeSupabaseAudit('SAVE_ONLINE_COURSE', 'online_courses', id, `Saved online course ${parsed.titleEn}`);
+  await writeSupabaseAudit(existingCourse ? 'UPDATE_ONLINE_COURSE' : 'CREATE_ONLINE_COURSE', 'online_courses', id, `Saved online course ${parsed.titleEn}`);
   return mapOnlineCourseRow(courseRow, roomRow);
 }
 

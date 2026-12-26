@@ -202,6 +202,13 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
     }
   }, [activeActor, loadAdmin]);
 
+  useEffect(() => {
+    const role = activeActor?.role ?? adminRole;
+    if (activeActor && role && !canAccessSection(role, section)) {
+      setSection('overview');
+    }
+  }, [activeActor, adminRole, section]);
+
   const handleStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -492,6 +499,13 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
   ];
 
   const allowedNav = navItems.filter((item) => canAccessSection(activeActor?.role ?? adminRole, item.id));
+  const currentRole = activeActor?.role ?? adminRole;
+  const sponsorsMode: 'both' | 'sponsors' | 'partners' =
+    currentRole === 'Micro Land Group Manager'
+      ? 'partners'
+      : canAccessSection(currentRole, 'partners')
+        ? 'both'
+        : 'sponsors';
 
   return (
     <div className="min-h-screen bg-[#F2F5F9] flex flex-col lg:flex-row">
@@ -659,6 +673,7 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
                   events={workspace.events}
                   onRefresh={loadAdmin}
                   notify={notify}
+                  mode={sponsorsMode}
                 />
               )}
               {section === 'team' && (

@@ -5,6 +5,7 @@ import {
   createSupabasePreauthorizedStaff,
   deleteSupabaseAchievement,
   deleteSupabaseAudioRegistration,
+  deleteSupabaseContactMessage,
   deleteSupabaseEsportsEntity,
   deleteSupabaseEvent,
   deleteSupabaseMedia,
@@ -498,6 +499,11 @@ export async function updateCmsMessageStatusApi(
     staffToken,
   );
   return res.message;
+}
+
+export async function deleteCmsMessageApi(id: string, staffToken: string | null): Promise<void> {
+  if (isSupabaseConfigured) return deleteSupabaseContactMessage(id);
+  await apiJson(`/api/cms/messages/${encodeURIComponent(id)}`, { method: 'DELETE' }, staffToken);
 }
 
 export async function submitPublicAudioCourseRegistrationApi(payload: {

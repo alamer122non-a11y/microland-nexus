@@ -44,6 +44,15 @@ const EMPTY_FORM = {
   isHidden: false,
 };
 
+function toDateTimeLocalValue(value: unknown): string {
+  if (!value) return '';
+  const raw = typeof value === 'string' ? value : String(value);
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 16);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = false }: Props) {
   const { lang, staffToken, activeActor } = useApp();
   const [editing, setEditing] = useState<boolean>(defaultOpenNew);
@@ -97,7 +106,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
       authorName: item.authorName || 'MicroLand Editorial',
       status: item.status,
       publishedAt: item.publishedAt || new Date().toISOString().slice(0, 10),
-      scheduledAt: item.scheduledAt || '',
+      scheduledAt: toDateTimeLocalValue(item.scheduledAt),
       isHidden: Boolean(item.isHidden),
     });
     setEditing(true);
@@ -145,7 +154,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
           authorName: form.authorName.trim(),
           status: form.status,
           publishedAt: form.publishedAt,
-          scheduledAt: form.scheduledAt.trim() || undefined,
+          scheduledAt: form.scheduledAt.trim(),
           isHidden: form.isHidden,
         },
         staffToken,

@@ -48,6 +48,15 @@ const STEPS = [
   { id: 6, en: 'Review & Publish', ar: 'المراجعة والنشر', icon: CheckCircle2 },
 ];
 
+function toDateTimeLocalValue(value: unknown): string {
+  if (!value) return '';
+  const raw = typeof value === 'string' ? value : String(value);
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 16);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function AdminEventWizard({ initialEvent, onSaved, onCancel, notify }: Props) {
   const { lang, staffToken, activeActor } = useApp();
   const [step, setStep] = useState(1);
@@ -128,7 +137,7 @@ export function AdminEventWizard({ initialEvent, onSaved, onCancel, notify }: Pr
     recommendationsEn: initialEvent?.recommendationsEn || '',
     recommendationsAr: initialEvent?.recommendationsAr || '',
     status: initialEvent?.status || 'Upcoming',
-    scheduledAt: initialEvent?.scheduledAt || '',
+    scheduledAt: toDateTimeLocalValue(initialEvent?.scheduledAt),
     isHidden: initialEvent?.isHidden ?? false,
   });
 
@@ -214,7 +223,7 @@ export function AdminEventWizard({ initialEvent, onSaved, onCancel, notify }: Pr
           recommendationsEn: form.recommendationsEn.trim() || undefined,
           recommendationsAr: form.recommendationsAr.trim() || undefined,
           status: form.status,
-          scheduledAt: form.scheduledAt.trim() || undefined,
+          scheduledAt: form.scheduledAt.trim(),
           isHidden: form.isHidden,
         },
         staffToken,

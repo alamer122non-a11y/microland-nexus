@@ -5,6 +5,7 @@ import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   changeStaffPasswordApi,
   createStaffUserApi,
+  deleteCmsMessageApi,
   deleteStaffUserApi,
   saveCmsBlobApi,
   updateCmsMessageStatusApi,
@@ -105,6 +106,27 @@ export function AdminMessagesManager({
                 className="px-4 py-2 bg-[#071426] text-white text-xs font-semibold rounded-lg cursor-pointer"
               >
                 {lang === 'ar' ? 'حفظ الرد' : 'Save Reply'}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await deleteCmsMessageApi(msg.id, staffToken);
+                    setReplyDrafts((prev) => {
+                      const next = { ...prev };
+                      delete next[msg.id];
+                      return next;
+                    });
+                    await onRefresh();
+                    notify(lang === 'ar' ? 'تم حذف الرسالة' : 'Message deleted');
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Unable to delete message');
+                  }
+                }}
+                aria-label={lang === 'ar' ? 'حذف الرسالة' : 'Delete message'}
+                className="p-2 rounded-lg border border-slate-200 text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
               </button>
             </div>
           </div>

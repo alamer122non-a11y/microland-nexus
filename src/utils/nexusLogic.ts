@@ -217,6 +217,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'projects',
     'domains',
     'partners',
+    'sponsors',
     'messages',
     'audio_registrations',
     'online_courses',
@@ -338,6 +339,11 @@ export function normalizeRole(role: string | null | undefined): AdminRole | null
   if (upper === 'CONTENT_EDITOR') return 'Content Editor';
   if (upper === 'CONTENT_MANAGER') return 'Content Manager';
   if (upper === 'EVENT_MANAGER') return 'Event Manager';
+  if (upper === 'ADMINISTRATOR') return 'Administrator';
+  if (upper === 'EDITOR') return 'Editor';
+  if (upper === 'MEDIA_MANAGER') return 'Media Manager';
+  if (upper === 'EVENTS_MANAGER') return 'Events Manager';
+  if (upper === 'VIEWER') return 'Viewer';
   return null;
 }
 
@@ -394,7 +400,9 @@ export function canEditEventRecord(
     normalized === 'Event Manager' ||
     normalized === 'Events Manager'
   ) {
-    if (!event.createdBy || !actorId) return true;
+    // Legacy records were created with the default 'system' actor before
+    // created_by was populated from the authenticated staff account.
+    if (!event.createdBy || event.createdBy === 'system' || !actorId) return true;
     return event.createdBy === actorId;
   }
   return false;
