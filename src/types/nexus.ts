@@ -621,6 +621,15 @@ export interface MicroLandGroupEntity {
   ctaLabelAr: string;
   ctaLabelEn: string;
   featuredSpan?: boolean;
+  logoUrl?: string;
+  logoAltUrl?: string;
+  posterUrl?: string;
+  visionAr?: string;
+  visionEn?: string;
+  missionAr?: string;
+  missionEn?: string;
+  goalsAr?: string[];
+  goalsEn?: string[];
 }
 
 export interface AudioEpisode {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Bot,
   Briefcase,
   Building2,
@@ -14,6 +15,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { getGroupEntitiesForTrack } from '../utils/nexusLogic';
 import type { MicroLandGroupEntity, PortalSection } from '../types/nexus';
+import { PosterLightbox } from './PosterLightbox';
 
 const TRACK_ENTITY_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   'entity-microland-tech-drones-ai': Bot,
@@ -23,6 +25,7 @@ const TRACK_ENTITY_ICONS: Record<string, React.ComponentType<{ className?: strin
   'entity-microland-sports-academy': Landmark,
   'entity-microland-sports-club': Dumbbell,
   'entity-qasr-alnada-commerce': Briefcase,
+  'entity-microland-training-center': BookOpen,
 };
 
 interface TrackGroupEntitiesSectionProps {
@@ -39,6 +42,7 @@ export function TrackGroupEntitiesSection({
   const { lang, groupEntities } = useApp();
   const entities = getGroupEntitiesForTrack(groupEntities, trackId);
   const [expandedId, setExpandedId] = useState<string>('');
+  const [posterPreview, setPosterPreview] = useState<{ url: string; title: string } | null>(null);
 
   useEffect(() => {
     if (entities.length > 0 && !entities.some((e) => e.id === expandedId)) {
@@ -111,7 +115,11 @@ export function TrackGroupEntitiesSection({
             onClick={() => navigate('/group')}
             className="inline-flex items-center gap-2 text-xs font-bold text-[#071426] hover:text-[#8A6A10] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span>{lang === 'ar' ? 'عرض جميع عناصر المجموعة (07)' : 'View All Group Entities (07)'}</span>
+            <span>
+              {lang === 'ar'
+                ? `عرض جميع عناصر المجموعة (${String(groupEntities.length).padStart(2, '0')})`
+                : `View All Group Entities (${String(groupEntities.length).padStart(2, '0')})`}
+            </span>
             <ArrowIcon className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
@@ -132,15 +140,26 @@ export function TrackGroupEntitiesSection({
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
-                    <div
-                      className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                        isSelected
-                          ? 'bg-[#102C50] border border-[#D4AF37]/40 text-[#D4AF37]'
-                          : 'bg-[#F8FAFC] border border-slate-200 text-[#071426]'
-                      }`}
-                    >
-                      <Icon className="w-5 h-5" aria-hidden="true" />
-                    </div>
+                    {entity.logoUrl ? (
+                      <div className="w-14 h-14 rounded-full bg-white border border-slate-200 p-1.5 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+                        <img
+                          src={entity.logoUrl}
+                          alt={lang === 'ar' ? entity.nameAr : entity.nameEn}
+                          className="w-full h-full object-contain"
+                          loading="lazy"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                          isSelected
+                            ? 'bg-[#102C50] border border-[#D4AF37]/40 text-[#D4AF37]'
+                            : 'bg-[#F8FAFC] border border-slate-200 text-[#071426]'
+                        }`}
+                      >
+                        <Icon className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                    )}
                     <div className="text-end text-xs">
                       <span className="font-mono-tabular font-bold text-[#D4AF37]">
                         {entity.code}
@@ -176,6 +195,35 @@ export function TrackGroupEntitiesSection({
                     >
                       {lang === 'ar' ? entity.summaryAr : entity.summaryEn}
                     </p>
+                    {entity.posterUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPosterPreview({
+                            url: entity.posterUrl!,
+                            title:
+                              lang === 'ar'
+                                ? `البوستر التعريفي — ${entity.nameAr}`
+                                : `Identity Poster — ${entity.nameEn}`,
+                          })
+                        }
+                        className={`mt-2 inline-flex items-center gap-2.5 rounded-lg border p-1.5 pe-3 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-white/20 bg-white/5 hover:bg-white/10 text-slate-100'
+                            : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#071426]'
+                        }`}
+                      >
+                        <img
+                          src={entity.posterUrl}
+                          alt=""
+                          className="w-8 h-12 object-cover object-top rounded shrink-0"
+                          loading="lazy"
+                        />
+                        <span className="text-[11px] font-bold">
+                          {lang === 'ar' ? 'عرض البوستر التعريفي' : 'View identity poster'}
+                        </span>
+                      </button>
+                    )}
                   </div>
 
                   <ul
@@ -235,6 +283,15 @@ export function TrackGroupEntitiesSection({
           })}
         </div>
       </div>
+
+      {posterPreview && (
+        <PosterLightbox
+          url={posterPreview.url}
+          title={posterPreview.title}
+          onClose={() => setPosterPreview(null)}
+          closeLabel={lang === 'ar' ? 'إغلاق' : 'Close'}
+        />
+      )}
     </section>
   );
 }

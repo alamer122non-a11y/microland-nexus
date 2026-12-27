@@ -27,16 +27,16 @@ export const INITIAL_SITE_SETTINGS: SiteSettings = {
   "heroTitleAr": "منصة مايكرولاند الرقمية",
   "heroDescEn": "The unified corporate digital ecosystem connecting Micro Land Group (Est. 2018), MicroLand Academy & Club for Sports and Esports, and Micro Land Conferences in one authoritative institutional platform.",
   "heroDescAr": "منظومة رقمية مؤسسية موحدة تجمع بين مجموعة مايكرولاند الأم (منذ 2018)، وأكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية، ومسار مؤتمرات وفعاليات مايكرولاند في منصة واحدة متكاملة.",
-  "aboutEn": "Founded with MicroLand Training Center in 2018 under Eng. Nizar Hassan Hussein Ahmed, MicroLand Group brings together seven specialized entities: MicroLand Organization for Education & Sustainable Digital Learning, GoldLand Organization for Development, MicroLand Digital Transformation, Drones & AI Investment Co., Sudanese Company for Esports & Sports Investment, MicroLand Academy for Sports & Esports Training, MicroLand Club for Physical Sports & Esports, and Qasr Al-Nada Commercial Works.",
-  "aboutAr": "تضم مجموعة مايكرولاند منذ انطلاقتها عام 2018 بقيادة المهندس نزار حسن حسين أحمد منظومة متكاملة من 7 كيانات متخصصة: منظمة مايكرولاند للتعليم والتعليم الرقمي المستدام، ومنظمة قولد لاند للتنمية، وشركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي للاستثمار، والشركة السودانية للرياضات الإلكترونية والاستثمار الرياضي، وأكاديمية مايكرولاند للتدريب الرياضي والرياضة الإلكترونية، ونادي مايكرولاند للرياضة البدنية والرياضة الإلكترونية، وأعمال قصر الندى التجارية.",
+  "aboutEn": "Founded with MicroLand Training Center in 2018 under Eng. Nizar Hassan Hussein Ahmed, MicroLand Group brings together eight specialized entities: MicroLand Training Center, MicroLand Organization for Education & Sustainable Digital Learning, GoldLand Organization for Development, MicroLand Digital Transformation, Drones & AI Investment Co., Sudanese Company for Esports & Sports Investment, MicroLand Academy for Sports & Esports Training, MicroLand Club for Physical Sports & Esports, and Qasr Al-Nada Commercial Works.",
+  "aboutAr": "تضم مجموعة مايكرولاند منذ انطلاقتها عام 2018 بقيادة المهندس نزار حسن حسين أحمد منظومة متكاملة من 8 كيانات متخصصة: مركز مايكرولاند للتدريب، ومنظمة مايكرولاند للتعليم والتعليم الرقمي المستدام، ومنظمة قولد لاند للتنمية، وشركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي للاستثمار، والشركة السودانية للرياضات الإلكترونية والاستثمار الرياضي، وأكاديمية مايكرولاند للتدريب الرياضي والرياضة الإلكترونية، ونادي مايكرولاند للرياضة البدنية والرياضة الإلكترونية، وأعمال قصر الندى التجارية.",
   "visionEn": "To operate a unified corporate digital nexus linking executive leadership, technical training, specialized conferences, and MicroLand Sports & Esports Academy & Club under institutional standards.",
   "visionAr": "بناء منظومة رقمية مؤسسية متكاملة تربط القيادة المؤسسية والتدريب التقني والمؤتمرات المتخصصة وأكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية وفق أعلى المعايير.",
   "missionEn": "Delivering verified corporate documentation, transparent track governance, technical education, sports & esports talent incubation, and specialized conference platforms.",
   "missionAr": "تقديم منصة رقمية موثقة ومحدثة لإدارة وتطوير برامج التدريب التقني والمؤتمرات العلمية وأنشطة أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية.",
   "contactEmail": "info@micro-land.com",
-  "contactPhone": "0129183620 · 0122076766",
-  "addressEn": "Omdurman · Khartoum, Sudan · MicroLand Digital Platform",
-  "addressAr": "أم درمان · الخرطوم، السودان · منصة مايكرولاند الرقمية",
+  "contactPhone": "0122076766 · 0129183620 · 0918725873",
+  "addressEn": "Omdurman · Khartoum - Al-Souq Al-Arabi - Al-Dahmashi Building, Sudan",
+  "addressAr": "أم درمان · الخرطوم - السوق العربي - عمارة الدهمشي، السودان",
   "primaryColor": "#071426",
   "accentColor": "#D4AF37",
   "seoTitle": "MICRO LAND NEXUS – Unified Corporate Digital Platform",
@@ -3113,7 +3113,9 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/audio-courses",
     "ctaLabelAr": "استكشاف البرامج التعليمية",
-    "ctaLabelEn": "Explore Educational Programs"
+    "ctaLabelEn": "Explore Educational Programs",
+    "logoUrl": "/media/entities/education/logo.png",
+    "logoAltUrl": "/media/entities/education/logo-alt.png"
   },
   {
     "id": "entity-goldland-development",
@@ -3144,7 +3146,31 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/projects",
     "ctaLabelAr": "مشاريع التنمية والشراكات",
-    "ctaLabelEn": "Development Projects"
+    "ctaLabelEn": "Development Projects",
+    "logoUrl": "/media/entities/goldland/logo.png",
+    "posterUrl": "/media/entities/goldland/poster.jpg",
+    "visionAr": "مجتمعات منتجة وممكنة، تتمتع بفرص التنمية المستدامة والعدالة في الوصول إلى المعرفة والخدمات والموارد.",
+    "visionEn": "Productive, empowered communities enjoying sustainable development opportunities and equitable access to knowledge, services, and resources.",
+    "missionAr": "العمل على تمكين المجتمعات وتطوير قراراتها الاقتصادية والاجتماعية والتعليمية، من خلال المبادرات التنموية والبرامج الإنسانية والشراكات الفاعلة.",
+    "missionEn": "Empowering communities and strengthening their economic, social, and educational decisions through development initiatives, humanitarian programs, and effective partnerships.",
+    "goalsAr": [
+      "تعزيز التنمية المجتمعية المستدامة.",
+      "تمكين الشباب والمرأة اقتصادياً واجتماعياً.",
+      "دعم التعليم والتدريب وبناء القدرات.",
+      "تعزيز الأمن الغذائي والمشروعات الإنتاجية.",
+      "تعزيز المواطنة البيئية والصحية والإنسانية.",
+      "تنفيذ برامج الإصحاح والتنمية المستدامة.",
+      "بناء شراكات مع المؤسسات الوطنية والدولية."
+    ],
+    "goalsEn": [
+      "Promoting sustainable community development.",
+      "Empowering youth and women economically and socially.",
+      "Supporting education, training, and capacity building.",
+      "Strengthening food security and productive enterprises.",
+      "Advancing environmental, health, and humanitarian citizenship.",
+      "Implementing sanitation and sustainable development programs.",
+      "Building partnerships with national and international institutions."
+    ]
   },
   {
     "id": "entity-microland-tech-drones-ai",
@@ -3176,7 +3202,31 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     "primaryRoute": "/conferences",
     "ctaLabelAr": "مؤتمرات الدرون والتحول الرقمي",
     "ctaLabelEn": "Drones & Digital Conferences",
-    "featuredSpan": true
+    "featuredSpan": true,
+    "logoUrl": "/media/entities/digital-drones/logo.png",
+    "posterUrl": "/media/entities/digital-drones/poster.jpg",
+    "visionAr": "الريادة في تقديم حلول التحول الرقمي وتقنيات الطائرات بدون طيار والذكاء الاصطناعي، لبناء مستقبل أكثر ذكاءً وكفاءة واستدامة.",
+    "visionEn": "Leading in digital transformation, unmanned aerial systems, and artificial intelligence solutions to build a smarter, more efficient, and sustainable future.",
+    "missionAr": "تطوير وتوظيف التقنيات الرقمية والطائرات بدون طيار والذكاء الاصطناعي والاستشعار عن بعد، لتقديم حلول مبتكرة في مجالات التنمية والإنتاج والخدمات وإدارة الموارد.",
+    "missionEn": "Developing and applying digital technologies, drones, AI, and remote sensing to deliver innovative solutions in development, production, services, and resource management.",
+    "goalsAr": [
+      "تقديم حلول التحول الرقمي للمؤسسات والقطاعات المختلفة.",
+      "تطوير خدمات الطائرات بدون طيار وتطبيقاتها المدنية والتنموية.",
+      "توظيف الذكاء الاصطناعي والاستشعار عن بعد وتطبيقاته.",
+      "تقديم خدمات المسح الجوي والتصوير والخرائط الرقمية.",
+      "تنفيذ حلول الزراعة الذكية وحماية الموارد الطبيعية.",
+      "تنفيذ برامج التدريب والتأهيل في تقنيات الدرون.",
+      "تطوير التقنيات والمنصات والحلول الذكية."
+    ],
+    "goalsEn": [
+      "Delivering digital transformation solutions for institutions and diverse sectors.",
+      "Advancing drone services and their civil and development applications.",
+      "Applying artificial intelligence and remote sensing technologies.",
+      "Providing aerial survey, imaging, and digital mapping services.",
+      "Implementing smart agriculture and natural resource protection solutions.",
+      "Delivering training and qualification programs in drone technologies.",
+      "Developing smart technologies, platforms, and solutions."
+    ]
   },
   {
     "id": "entity-sudanese-esports-investment",
@@ -3207,7 +3257,31 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/academy",
     "ctaLabelAr": "ملف الاستثمار والبطولات",
-    "ctaLabelEn": "Investment & Leagues"
+    "ctaLabelEn": "Investment & Leagues",
+    "logoUrl": "/media/entities/sudanese-esports/logo.png",
+    "posterUrl": "/media/entities/sudanese-esports/poster.jpg",
+    "visionAr": "الريادة في صناعة الاستثمار الرياضي والرياضات الإلكترونية، وبناء اقتصاد رياضي سوداني منافس إقليمياً ودولياً.",
+    "visionEn": "Leading the sports investment and esports industry and building a Sudanese sports economy competitive regionally and internationally.",
+    "missionAr": "تطوير صناعة الرياضة والرياضات الإلكترونية من خلال الاستثمار والابتكار والتحول الرقمي، واكتشاف المواهب، وتوفير بيئة احترافية تدعم الإنتاج الرياضي وتفتح آفاقاً اقتصادية جديدة.",
+    "missionEn": "Developing the sports and esports industry through investment, innovation, and digital transformation, discovering talent, and providing a professional environment that supports sports production and opens new economic horizons.",
+    "goalsAr": [
+      "تطوير قطاع الرياضات الإلكترونية في السودان.",
+      "استقطاب وتنظيم الاستثمارات الرياضية.",
+      "إنشاء وإدارة المنشآت والمراكز والأكاديميات الرياضية.",
+      "تنظيم البطولات والدورات والملتقيات الرياضية.",
+      "اكتشاف ورعاية المواهب الرياضية والإلكترونية.",
+      "تطوير منصات المحتوى والألعاب الرقمية.",
+      "بناء شراكات مع الاتحادات والمؤسسات والشركات المحلية."
+    ],
+    "goalsEn": [
+      "Developing the esports sector in Sudan.",
+      "Attracting and organizing sports investments.",
+      "Establishing and managing sports facilities, centers, and academies.",
+      "Organizing tournaments, courses, and sports forums.",
+      "Discovering and nurturing athletic and esports talent.",
+      "Developing digital content and gaming platforms.",
+      "Building partnerships with federations, institutions, and local companies."
+    ]
   },
   {
     "id": "entity-microland-sports-academy",
@@ -3238,7 +3312,8 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/academy",
     "ctaLabelAr": "برامج الأكاديمية",
-    "ctaLabelEn": "Academy Programs"
+    "ctaLabelEn": "Academy Programs",
+    "logoUrl": "/media/entities/sports-academy/logo.png"
   },
   {
     "id": "entity-microland-sports-club",
@@ -3269,7 +3344,8 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/academy",
     "ctaLabelAr": "دخول صفحة النادي",
-    "ctaLabelEn": "Visit Club Hub"
+    "ctaLabelEn": "Visit Club Hub",
+    "logoUrl": "/media/entities/sports-club/logo.png"
   },
   {
     "id": "entity-qasr-alnada-commerce",
@@ -3300,7 +3376,63 @@ export const MICROLAND_GROUP_ENTITIES: MicroLandGroupEntity[] = [
     ],
     "primaryRoute": "/partners",
     "ctaLabelAr": "الشراكات والأعمال التجارية",
-    "ctaLabelEn": "Commercial Partnerships"
+    "ctaLabelEn": "Commercial Partnerships",
+    "logoUrl": "/media/entities/qasr-alnada/logo.png",
+    "posterUrl": "/media/entities/qasr-alnada/poster.jpg",
+    "visionAr": "أن تكون علامة تجارية رائدة في مجال الأعمال التجارية والاستثمار والخدمات، والمساهمة في تنشيط الحركة الاقتصادية وبناء علاقات تجارية مستدامة.",
+    "visionEn": "To be a leading commercial, investment, and services brand, contributing to economic vitality and building sustainable business relationships.",
+    "missionAr": "تقديم خدمات تجارية واستثمارية متكاملة تقوم على الجودة والثقة والابتكار، وتوفير حلول فعالة تلبي احتياجات الأسواق والعملاء، وتدعم نمو الأعمال والشراكات الاقتصادية.",
+    "missionEn": "Providing integrated commercial and investment services built on quality, trust, and innovation, delivering effective solutions that meet market and customer needs and support business growth and economic partnerships.",
+    "goalsAr": [
+      "تنمية وتوسيع الأنشطة التجارية والاستثمارية.",
+      "تطوير خدمات التجارة والتوريد والتجزئة.",
+      "بناء شراكات مع الموردين والمستثمرين والعملاء.",
+      "استقطاب فرص العمل والمشروعات الجديدة.",
+      "تعزيز القدرة التنافسية والتسويق الرقمي.",
+      "توفير خدمات تجارية تسهم في الجودة والالتزام.",
+      "بناء علامة تجارية موثوقة في السوق المحلي والإقليمي."
+    ],
+    "goalsEn": [
+      "Growing and expanding commercial and investment activities.",
+      "Developing trade, supply, and retail services.",
+      "Building partnerships with suppliers, investors, and clients.",
+      "Attracting business opportunities and new projects.",
+      "Strengthening competitiveness and digital marketing.",
+      "Providing commercial services grounded in quality and commitment.",
+      "Building a trusted brand in local and regional markets."
+    ]
+  },
+  {
+    "id": "entity-microland-training-center",
+    "code": "08",
+    "sector": "education",
+    "trackId": "micro_land_group",
+    "tracks": [
+      "micro_land_group",
+      "micro_land_conferences"
+    ],
+    "nameAr": "مركز مايكرولاند للتدريب",
+    "nameEn": "MicroLand Training Center",
+    "legalFormAr": "مركز تدريب وتأهيل تقني",
+    "legalFormEn": "Technical Training & Capacity Building Center",
+    "sectorLabelAr": "التدريب التقني وبناء القدرات",
+    "sectorLabelEn": "Technical Training & Capacity Building",
+    "summaryAr": "المركز التأسيسي للمجموعة منذ عام 2018، يقدم برامج الحاسوب والتطبيقات العملية وبناء القدرات التقنية للشباب والطلاب والكوادر المؤسسية في الخرطوم وأم درمان.",
+    "summaryEn": "The Group’s founding training institution since 2018, delivering computer skills, practical applications, and technical capacity-building programs for youth, students, and institutional staff in Khartoum and Omdurman.",
+    "mandatesAr": [
+      "تقديم دورات أساسيات الحاسوب والتطبيقات المكتبية والعملية للمبتدئين.",
+      "بناء القدرات التقنية وتأهيل الشباب والطلاب لسوق العمل الرقمي.",
+      "تنفيذ البرامج التدريبية المدمجة والميدانية في الخرطوم وأم درمان."
+    ],
+    "mandatesEn": [
+      "Delivering foundational computer, office, and practical application courses for beginners.",
+      "Building technical capacities and preparing youth and students for the digital labor market.",
+      "Running blended and field training programs in Khartoum and Omdurman."
+    ],
+    "primaryRoute": "/projects",
+    "ctaLabelAr": "برامج ومشاريع التدريب",
+    "ctaLabelEn": "Training Programs & Projects",
+    "logoUrl": "/media/entities/training-center/logo.png"
   }
 ];
 

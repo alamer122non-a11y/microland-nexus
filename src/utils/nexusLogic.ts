@@ -91,7 +91,7 @@ export const GROUP_ENTITY_SECTORS: Array<{
   labelAr: string;
   labelEn: string;
 }> = [
-  { id: 'all', labelAr: 'كافة الكيانات (07)', labelEn: 'All Entities (07)' },
+  { id: 'all', labelAr: 'كافة الكيانات', labelEn: 'All Entities' },
   { id: 'technology', labelAr: 'الذكاء الاصطناعي والدرون', labelEn: 'Drones & AI Tech' },
   { id: 'education', labelAr: 'التعليم والتنمية', labelEn: 'Education & Development' },
   { id: 'sports', labelAr: 'الرياضة والإلكترونية', labelEn: 'Sports & Esports' },

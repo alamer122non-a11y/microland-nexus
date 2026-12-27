@@ -616,16 +616,16 @@ test('audioCourseRegistrationSchema validates enrollment fields and RBAC restric
   assert.equal(canAccessSection(null, 'audio_registrations'), false);
 });
 
-test('getGroupEntitiesForTrack maps all 7 MicroLand Group entities across the 3 institutional tracks', () => {
+test('getGroupEntitiesForTrack maps all 8 MicroLand Group entities across the 3 institutional tracks', () => {
   const track1 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'micro_land_group');
   const track2 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'sudan_esports');
   const track3 = getGroupEntitiesForTrack(MICROLAND_GROUP_ENTITIES, 'micro_land_conferences');
 
   assert.equal(GROUP_ENTITY_SECTORS.length, 5);
-  assert.equal(MICROLAND_GROUP_ENTITIES.length, 7);
-  assert.equal(track1.length, 7);
+  assert.equal(MICROLAND_GROUP_ENTITIES.length, 8);
+  assert.equal(track1.length, 8);
   assert.equal(track2.length, 3);
-  assert.equal(track3.length, 4);
+  assert.equal(track3.length, 5);
   assert.equal(
     track2.some((e) => e.id === 'entity-microland-sports-academy'),
     true,
@@ -633,6 +633,15 @@ test('getGroupEntitiesForTrack maps all 7 MicroLand Group entities across the 3 
   assert.equal(
     track3.some((e) => e.id === 'entity-microland-tech-drones-ai'),
     true,
+  );
+  assert.equal(
+    track3.some((e) => e.id === 'entity-microland-training-center'),
+    true,
+  );
+  assert.equal(MICROLAND_GROUP_ENTITIES.every((e) => Boolean(e.logoUrl)), true);
+  assert.equal(
+    MICROLAND_GROUP_ENTITIES.filter((e) => Boolean(e.posterUrl)).length,
+    4,
   );
 });
 
