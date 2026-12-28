@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { submitPublicAudioCourseRegistrationApi } from '../services/cmsApiService';
-import { audioCourseRegistrationSchema } from '../utils/nexusLogic';
+import { audioCourseRegistrationSchema, translateDurationLabel } from '../utils/nexusLogic';
 import type { AudioCourse, AudioEpisode } from '../types/nexus';
 
 function formatSeconds(sec: number): string {
@@ -421,7 +421,7 @@ export function AudioCoursesPage() {
                       </span>
                       <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
                         <Lock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                        <span>{course.totalDurationLabel}</span>
+                        <span>{translateDurationLabel(course.totalDurationLabel, lang)}</span>
                       </span>
                     </div>
                     <h3 className="text-lg font-bold text-[#071426]">
@@ -646,7 +646,7 @@ export function AudioCoursesPage() {
                             <span className="mx-1.5" aria-hidden="true">·</span>
                             {lang === 'ar' ? course.categoryAr : course.categoryEn}
                           </span>
-                          <span className="font-mono-tabular">{course.totalDurationLabel}</span>
+                          <span className="font-mono-tabular">{translateDurationLabel(course.totalDurationLabel, lang)}</span>
                         </div>
                         <h3 className="text-base font-bold text-[#071426]">
                           {lang === 'ar' ? course.titleAr : course.titleEn}

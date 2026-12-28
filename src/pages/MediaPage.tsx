@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Play, X } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SafeImage } from '../components/SafeImage';
+import { translateMediaCategory } from '../utils/nexusLogic';
 import type { MediaAsset } from '../types/nexus';
 
 export function MediaPage() {
@@ -41,7 +42,9 @@ export function MediaPage() {
                     <SafeImage src={alb.coverImage} alt={pick(alb.titleEn, alb.titleAr)} />
                   </div>
                   <div className="sm:col-span-3 p-5 flex flex-col justify-center space-y-2">
-                    <span className="text-xs text-[#8A6A10] font-semibold">{alb.category}</span>
+                    <span className="text-xs text-[#8A6A10] font-semibold">
+                      {translateMediaCategory(alb.category, lang)}
+                    </span>
                     <h3 className="text-base font-bold">{pick(alb.titleEn, alb.titleAr)}</h3>
                     <p className="text-xs text-slate-600">{pick(alb.descriptionEn, alb.descriptionAr)}</p>
                   </div>
@@ -64,7 +67,7 @@ export function MediaPage() {
                     selectedCategory === cat ? 'bg-[#071426] text-white' : 'text-slate-600 hover:text-[#071426]'
                   }`}
                 >
-                  {cat}
+                  {translateMediaCategory(cat, lang)}
                 </button>
               ))}
             </div>
@@ -91,7 +94,9 @@ export function MediaPage() {
                   )}
                 </div>
                 <div className="p-4 space-y-1">
-                  <span className="text-xs text-slate-500">{item.category}</span>
+                  <span className="text-xs text-slate-500">
+                    {translateMediaCategory(item.category, lang)}
+                  </span>
                   <h3 className="text-sm font-bold text-[#071426]">{pick(item.titleEn, item.titleAr)}</h3>
                   <p className="text-xs text-slate-600 line-clamp-1">{pick(item.captionEn, item.captionAr)}</p>
                 </div>
@@ -112,7 +117,9 @@ export function MediaPage() {
             <div className="flex items-center justify-between px-5 py-3 border-b border-white/10">
               <div>
                 <p className="text-sm font-bold">{pick(lightboxItem.titleEn, lightboxItem.titleAr)}</p>
-                <p className="text-xs text-slate-400">{lightboxItem.category}</p>
+                <p className="text-xs text-slate-400">
+                  {translateMediaCategory(lightboxItem.category, lang)}
+                </p>
               </div>
               <button
                 type="button"

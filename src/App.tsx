@@ -43,51 +43,67 @@ function RouterShell() {
   }, []);
 
   useEffect(() => {
-    const baseTitle = lang === 'ar' ? settings.siteNameAr : settings.siteNameEn;
-    let routeDesc = settings.seoDescription;
+    const isAr = lang === 'ar';
+    const rawNameAr = settings.siteNameAr || 'منصة مايكرولاند الرقمية';
+    const baseTitle = isAr
+      ? rawNameAr.replace(/\s*\|\s*MICRO LAND NEXUS\s*$/i, '').trim() || 'منصة مايكرولاند الرقمية'
+      : settings.siteNameEn || 'MICRO LAND NEXUS';
+    let routeDesc = isAr
+      ? 'المنصة الرقمية الرسمية لمجموعة مايكرولاند: مجموعة مايكرولاند، أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية، ومؤتمرات وفعاليات مايكرولاند.'
+      : settings.seoDescription;
+
     if (pathname === '/admin' || pathname.startsWith('/admin/') || pathname === '/login') {
-      document.title = `Admin Console | ${baseTitle}`;
+      document.title = `${isAr ? 'لوحة التحكم الإدارية' : 'Admin Console'} | ${baseTitle}`;
     } else if (pathname === '/group') {
-      document.title = `MICRO LAND GROUP | ${baseTitle}`;
+      document.title = `${isAr ? 'مجموعة مايكرولاند' : 'MICRO LAND GROUP'} | ${baseTitle}`;
     } else if (pathname === '/academy' || pathname === '/esports') {
-      document.title = `${lang === 'ar' ? 'أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية' : 'MicroLand Sports & Esports Academy & Club'} | ${baseTitle}`;
+      document.title = `${isAr ? 'أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية' : 'MicroLand Sports & Esports Academy & Club'} | ${baseTitle}`;
     } else if (pathname === '/leadership') {
-      document.title = `Leadership & Achievements | ${baseTitle}`;
+      document.title = `${isAr ? 'القيادة والإنجازات' : 'Leadership & Achievements'} | ${baseTitle}`;
     } else if (pathname === '/achievements') {
-      document.title = `${lang === 'ar' ? 'الإنجازات' : 'Achievements'} | ${baseTitle}`;
+      document.title = `${isAr ? 'الإنجازات' : 'Achievements'} | ${baseTitle}`;
     } else if (pathname === '/conferences') {
-      document.title = `MICRO LAND CONFERENCES | ${baseTitle}`;
+      document.title = `${isAr ? 'مؤتمرات وفعاليات مايكرولاند' : 'MICRO LAND CONFERENCES'} | ${baseTitle}`;
     } else if (pathname.startsWith('/news')) {
-      document.title = `${lang === 'ar' ? 'مركز الأخبار' : 'Newsroom'} | ${baseTitle}`;
-      routeDesc =
-        lang === 'ar'
-          ? 'آخر أخبار وإعلانات وتقارير مجموعة MicroLand.'
-          : 'Official newsroom briefings, announcements, and reports from MicroLand Group.';
+      document.title = `${isAr ? 'مركز الأخبار' : 'Newsroom'} | ${baseTitle}`;
+      routeDesc = isAr
+        ? 'آخر أخبار وإعلانات وتقارير مجموعة MicroLand.'
+        : 'Official newsroom briefings, announcements, and reports from MicroLand Group.';
     } else if (pathname.startsWith('/events')) {
-      document.title = `${lang === 'ar' ? 'الفعاليات' : 'Events'} | ${baseTitle}`;
-      routeDesc =
-        lang === 'ar'
-          ? 'استكشف المؤتمرات وورش العمل وسجل حضورك الإلكتروني في فعاليات MicroLand.'
-          : 'Explore MicroLand summits, workshops, and archive.';
+      document.title = `${isAr ? 'الفعاليات والمؤتمرات' : 'Events'} | ${baseTitle}`;
+      routeDesc = isAr
+        ? 'استكشف المؤتمرات وورش العمل وسجل حضورك الإلكتروني في فعاليات MicroLand.'
+        : 'Explore MicroLand summits, workshops, and archive.';
     } else if (pathname.startsWith('/projects')) {
-      document.title = `${lang === 'ar' ? 'المشروعات' : 'Projects'} | ${baseTitle}`;
+      document.title = `${isAr ? 'المشروعات والمبادرات' : 'Projects'} | ${baseTitle}`;
     } else if (pathname === '/audio-courses') {
-      document.title = `${lang === 'ar' ? 'الدورات المسموعة' : 'Audio Courses'} | ${baseTitle}`;
-      routeDesc =
-        lang === 'ar'
-          ? 'نافذة الدورات المسموعة الرسمية من مجموعة مايكرولاند بالتسجيل المسبق.'
-          : 'Official MicroLand Audio Courses window with attendee registration access.';
+      document.title = `${isAr ? 'الدورات المسموعة' : 'Audio Courses'} | ${baseTitle}`;
+      routeDesc = isAr
+        ? 'نافذة الدورات المسموعة الرسمية من مجموعة مايكرولاند بالتسجيل المسبق.'
+        : 'Official MicroLand Audio Courses window with attendee registration access.';
     } else if (pathname === '/online-courses') {
-      document.title = `${lang === 'ar' ? 'الدورات الأونلاين (Google Meet & Zoom)' : 'Online Courses (Google Meet & Zoom)'} | ${baseTitle}`;
-      routeDesc =
-        lang === 'ar'
-          ? 'دورات تدريبية مباشرة وتفاعلية عبر Google Meet و Zoom من مجموعة مايكرولاند.'
-          : 'Live interactive online courses via Google Meet and Zoom hosted by MicroLand Group.';
+      document.title = `${isAr ? 'الدورات الأونلاين (Google Meet & Zoom)' : 'Online Courses (Google Meet & Zoom)'} | ${baseTitle}`;
+      routeDesc = isAr
+        ? 'دورات تدريبية مباشرة وتفاعلية عبر Google Meet و Zoom من مجموعة مايكرولاند.'
+        : 'Live interactive online courses via Google Meet and Zoom hosted by MicroLand Group.';
     } else if (pathname === '/contact') {
-      document.title = `${lang === 'ar' ? 'تواصل معنا' : 'Contact Us'} | ${baseTitle}`;
+      document.title = `${isAr ? 'تواصل معنا' : 'Contact Us'} | ${baseTitle}`;
+    } else if (pathname === '/about') {
+      document.title = `${isAr ? 'من نحن' : 'About MicroLand'} | ${baseTitle}`;
+    } else if (pathname === '/domains') {
+      document.title = `${isAr ? 'مجالات العمل' : 'Work Domains'} | ${baseTitle}`;
+    } else if (pathname === '/media') {
+      document.title = `${isAr ? 'معرض الوسائط' : 'Media Gallery'} | ${baseTitle}`;
+    } else if (pathname === '/partners') {
+      document.title = `${isAr ? 'شركاؤنا' : 'Partners'} | ${baseTitle}`;
+    } else if (pathname === '/') {
+      document.title = isAr
+        ? `${baseTitle} – المنصة المؤسسية الرقمية الموحدة`
+        : settings.seoTitle || `${baseTitle} – Unified Corporate Digital Platform`;
     } else {
-      document.title = settings.seoTitle || `${baseTitle} – Technology | Innovation | Education | Esports`;
+      document.title = `${isAr ? 'الصفحة غير موجودة' : 'Page Not Found'} | ${baseTitle}`;
     }
+
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc && routeDesc) {
       metaDesc.setAttribute('content', routeDesc);

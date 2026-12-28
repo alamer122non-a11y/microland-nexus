@@ -224,7 +224,8 @@ export function AdminEventsManager({
                         ))}
                       </select>
                     </td>
-                    <td className="py-3 px-4 text-end space-x-1">
+                    <td className="py-3 px-4 text-end">
+                      <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
                         disabled={!editable}
@@ -252,6 +253,7 @@ export function AdminEventsManager({
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                      </div>
                     </td>
                   </tr>
                 );

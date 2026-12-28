@@ -93,8 +93,20 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+const LANG_STORAGE_KEY = 'microland-lang';
+
+function readStoredLanguage(): Language {
+  try {
+    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'ar' || saved === 'en') return saved;
+  } catch {
+    // Storage may be unavailable in private browsing contexts.
+  }
+  return 'ar';
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Language>('ar');
+  const [lang, setLangState] = useState<Language>(readStoredLanguage);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
@@ -144,6 +156,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLangState(next);
     document.documentElement.lang = next;
     document.documentElement.dir = next === 'ar' ? 'rtl' : 'ltr';
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage write failures (private browsing / quota).
+    }
   }, []);
 
   const toggleLang = useCallback(() => {
@@ -184,44 +201,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : null;
       if (controller.signal.aborted || !mountedRef.current) return;
 
-      if (serverData) {
-        setSettings(serverData.settings);
-        setDomains(serverData.domains);
-        setNews(serverData.news);
-        setEvents(serverData.events);
-        setProjects(serverData.projects);
-        setMedia(serverData.media);
-        setPartners(serverData.partners);
-        setLeadershipProfile(serverData.leadershipProfile);
-        setAchievements(serverData.achievements);
-        setTeamMembers(serverData.teamMembers);
-        setPressCoverage(serverData.pressCoverage);
-        setCategories(serverData.categories || EVENT_CATEGORIES);
+      if (serverData && serverData.settings) {
+        setSettings({ ...EMPTY_SITE_SETTINGS, ...serverData.settings });
+        if (Array.isArray(serverData.domains)) setDomains(serverData.domains);
+        if (Array.isArray(serverData.news)) setNews(serverData.news);
+        if (Array.isArray(serverData.events)) setEvents(serverData.events);
+        if (Array.isArray(serverData.projects)) setProjects(serverData.projects);
+        if (Array.isArray(serverData.media)) setMedia(serverData.media);
+        if (Array.isArray(serverData.partners)) setPartners(serverData.partners);
+        if (serverData.leadershipProfile) setLeadershipProfile(serverData.leadershipProfile);
+        if (Array.isArray(serverData.achievements)) setAchievements(serverData.achievements);
+        if (Array.isArray(serverData.teamMembers)) setTeamMembers(serverData.teamMembers);
+        if (Array.isArray(serverData.pressCoverage)) setPressCoverage(serverData.pressCoverage);
+        setCategories(
+          Array.isArray(serverData.categories) && serverData.categories.length > 0
+            ? serverData.categories
+            : EVENT_CATEGORIES,
+        );
         if (serverData.esportsProfile) {
           setEsportsProfile(serverData.esportsProfile);
         }
-        setEsportsEntities(serverData.esportsEntities || []);
-        if (serverData.onlineCourses) {
+        setEsportsEntities(Array.isArray(serverData.esportsEntities) ? serverData.esportsEntities : []);
+        if (Array.isArray(serverData.onlineCourses)) {
           setOnlineCourses(serverData.onlineCourses);
         }
-        if (serverData.groupEntities) {
+        if (Array.isArray(serverData.groupEntities)) {
           setGroupEntities(serverData.groupEntities);
         }
-        if (serverData.audioCourses) {
+        if (Array.isArray(serverData.audioCourses)) {
           setAudioCourses(serverData.audioCourses);
         }
       }
       if (cloudData) {
         if (!serverData && cloudData.fromCloud) {
-          setSettings(cloudData.settings);
-          setDomains(cloudData.domains);
-          setNews(cloudData.news);
-          setEvents(cloudData.events);
-          setProjects(cloudData.projects);
-          setMedia(cloudData.media);
-          setPartners(cloudData.partners);
+          if (cloudData.settings) setSettings({ ...EMPTY_SITE_SETTINGS, ...cloudData.settings });
+          if (Array.isArray(cloudData.domains)) setDomains(cloudData.domains);
+          if (Array.isArray(cloudData.news)) setNews(cloudData.news);
+          if (Array.isArray(cloudData.events)) setEvents(cloudData.events);
+          if (Array.isArray(cloudData.projects)) setProjects(cloudData.projects);
+          if (Array.isArray(cloudData.media)) setMedia(cloudData.media);
+          if (Array.isArray(cloudData.partners)) setPartners(cloudData.partners);
         }
-        setAlbums(cloudData.albums);
+        if (Array.isArray(cloudData.albums)) setAlbums(cloudData.albums);
         setFromCloud(cloudData.fromCloud || Boolean(serverData));
       } else {
         setFromCloud(Boolean(serverData));

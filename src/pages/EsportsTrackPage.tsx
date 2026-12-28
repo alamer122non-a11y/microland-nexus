@@ -15,7 +15,12 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { TrackGroupEntitiesSection } from '../components/TrackGroupEntitiesSection';
 import type { EsportsEntityType } from '../types/nexus';
-import { filterEvents, filterNewsArticles } from '../utils/nexusLogic';
+import {
+  filterEvents,
+  filterNewsArticles,
+  translateDateLabel,
+  translateEsportsStatus,
+} from '../utils/nexusLogic';
 
 export function EsportsTrackPage({ navigate }: { navigate: (to: string) => void }) {
   const { lang, pick, esportsProfile, esportsEntities, events, news, media } = useApp();
@@ -269,9 +274,11 @@ export function EsportsTrackPage({ navigate }: { navigate: (to: string) => void 
                   {tournaments.map((item) => (
                     <div key={item.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-[#8A6A10]">{item.period || item.status}</span>
+                        <span className="font-bold text-[#8A6A10]">
+                          {translateDateLabel(item.period, lang) || translateEsportsStatus(item.status, lang)}
+                        </span>
                         <span className="px-2 py-0.5 rounded bg-[#071426] text-[#D4AF37] font-semibold">
-                          {item.status}
+                          {translateEsportsStatus(item.status, lang)}
                         </span>
                       </div>
                       <h3 className="font-bold text-[#071426]">{pick(item.titleEn, item.titleAr)}</h3>
@@ -294,9 +301,11 @@ export function EsportsTrackPage({ navigate }: { navigate: (to: string) => void 
                   {competitions.map((item) => (
                     <div key={item.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-[#8A6A10]">{item.period || item.status}</span>
+                        <span className="font-bold text-[#8A6A10]">
+                          {translateDateLabel(item.period, lang) || translateEsportsStatus(item.status, lang)}
+                        </span>
                         <span className="px-2 py-0.5 rounded bg-[#071426] text-[#D4AF37] font-semibold">
-                          {item.status}
+                          {translateEsportsStatus(item.status, lang)}
                         </span>
                       </div>
                       <h3 className="font-bold text-[#071426]">{pick(item.titleEn, item.titleAr)}</h3>
@@ -343,7 +352,7 @@ export function EsportsTrackPage({ navigate }: { navigate: (to: string) => void 
                 <div className="space-y-3">
                   {participations.map((item) => (
                     <div key={item.id} className="bg-white rounded-xl border border-slate-200 p-5 space-y-1">
-                      <div className="text-xs font-bold text-[#8A6A10]">{item.period}</div>
+                      <div className="text-xs font-bold text-[#8A6A10]">{translateDateLabel(item.period, lang)}</div>
                       <h3 className="font-bold text-[#071426]">{pick(item.titleEn, item.titleAr)}</h3>
                       <p className="text-xs text-slate-600">{pick(item.detailsEn, item.detailsAr)}</p>
                     </div>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Award, BookOpen, Calendar, MapPin, Mic2, Newspaper, Search, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { filterEvents } from '../utils/nexusLogic';
+import { filterEvents, translateEventStatus, translateEventType } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 import { TrackGroupEntitiesSection } from '../components/TrackGroupEntitiesSection';
 
@@ -75,7 +75,9 @@ export function ConferencesPage({ navigate }: { navigate: (to: string) => void }
             <Mic2 className="w-4 h-4" />
             <span>{lang === 'ar' ? 'المسار المؤسسي الثالث | 03' : 'Institutional Track 03'}</span>
           </div>
-          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">MICRO LAND CONFERENCES</h1>
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
+            {lang === 'ar' ? 'مؤتمرات وفعاليات مايكرولاند' : 'MICRO LAND CONFERENCES'}
+          </h1>
           <p className="text-sm sm:text-base text-slate-300 max-w-3xl leading-relaxed">
             {lang === 'ar'
               ? 'البوابة الرسمية للمؤتمرات السابقة والقادمة، الفعاليات، المعارض، الورش، الندوات، المتحدثين، الأوراق العلمية، الشركاء والرعاة، التسجيل الإلكتروني، والتغطيات الإعلامية.'
@@ -132,9 +134,9 @@ export function ConferencesPage({ navigate }: { navigate: (to: string) => void }
                   </div>
                   <div className="p-6 space-y-3">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#8A6A10]">{ev.eventType}</span>
+                      <span className="font-bold text-[#8A6A10]">{translateEventType(ev.eventType, lang)}</span>
                       <span className="px-2 py-0.5 rounded bg-[#071426] text-[#D4AF37] font-semibold">
-                        {ev.status}
+                        {translateEventStatus(ev.status, lang)}
                       </span>
                     </div>
                     <h2 className="text-lg font-bold text-[#071426] leading-snug">

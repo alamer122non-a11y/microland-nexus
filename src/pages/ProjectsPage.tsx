@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { sanitizeExternalUrl } from '../utils/nexusLogic';
+import { sanitizeExternalUrl, translateProjectStatus } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 
 export function ProjectsPage({ navigate }: { navigate: (to: string) => void }) {
@@ -34,7 +34,7 @@ export function ProjectsPage({ navigate }: { navigate: (to: string) => void }) {
                 statusFilter === st ? 'bg-[#071426] text-white' : 'text-slate-600 hover:text-[#071426]'
               }`}
             >
-              {st}
+              {st === 'All' ? (lang === 'ar' ? 'الكل' : 'All') : translateProjectStatus(st, lang)}
             </button>
           ))}
         </div>
@@ -53,7 +53,7 @@ export function ProjectsPage({ navigate }: { navigate: (to: string) => void }) {
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <span>{pick(proj.domainEn, proj.domainAr)}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{proj.status}</span>
+                    <span>{translateProjectStatus(proj.status, lang)}</span>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-tabular">{proj.startDate}</span>
                   </div>
@@ -121,7 +121,7 @@ export function ProjectDetailPage({ slug, navigate }: { slug: string; navigate: 
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <span>{pick(project.domainEn, project.domainAr)}</span>
             <span aria-hidden="true">·</span>
-            <span>{project.status}</span>
+            <span>{translateProjectStatus(project.status, lang)}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-tabular">{project.startDate}</span>
           </div>

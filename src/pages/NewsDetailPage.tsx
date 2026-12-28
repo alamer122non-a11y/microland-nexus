@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { ArrowLeft, Check, Share2 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { parseStructuredContent } from '../utils/nexusLogic';
+import {
+  parseStructuredContent,
+  translateAuthorName,
+  translateDateLabel,
+  translateNewsContentType,
+  translateNewsTag,
+} from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 
 export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to: string) => void }) {
@@ -59,13 +65,13 @@ export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to
 
         <header className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>{article.contentType}</span>
+            <span>{translateNewsContentType(article.contentType, lang)}</span>
             <span aria-hidden="true">·</span>
             <span>{pick(article.categoryEn, article.categoryAr)}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono-tabular">{article.publishedAt}</span>
+            <span className="font-mono-tabular">{translateDateLabel(article.publishedAt, lang)}</span>
             <span aria-hidden="true">·</span>
-            <span>{article.authorName}</span>
+            <span>{translateAuthorName(article.authorName, lang)}</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-bold leading-tight" style={{ textWrap: 'balance' }}>
@@ -139,7 +145,7 @@ export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to
             <span className="font-semibold text-[#071426]">
               {lang === 'ar' ? 'الكلمات المفتاحية:' : 'Keywords:'}
             </span>
-            <span>{article.tags.join(' · ')}</span>
+            <span>{article.tags.map((tag) => translateNewsTag(tag, lang)).join(' · ')}</span>
           </div>
         )}
       </div>

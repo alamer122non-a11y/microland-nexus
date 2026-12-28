@@ -30,6 +30,10 @@ import {
   sanitizeExternalUrl,
   searchPlatformContent,
   subscriberSchema,
+  translateEsportsEntityType,
+  translateDateLabel,
+  translateEventStatus,
+  translateMediaCategory,
 } from '../utils/nexusLogic';
 import { NexusNetworkCanvas } from '../components/NexusNetworkCanvas';
 import { SafeImage } from '../components/SafeImage';
@@ -89,7 +93,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
 
   const trackLabel = (section: PortalSection | undefined) => {
     const found = PORTAL_SECTIONS.find((s) => s.id === (section || 'micro_land_group'));
-    if (!found) return 'MICRO LAND GROUP';
+    if (!found) return lang === 'ar' ? 'مجموعة مايكرولاند' : 'MICRO LAND GROUP';
     return lang === 'ar' ? found.nameAr : found.nameEn;
   };
 
@@ -297,7 +301,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                       className="text-start bg-white p-3.5 rounded-lg border border-slate-200 hover:border-[#D4AF37] cursor-pointer"
                     >
                       <span className="text-[11px] font-bold text-[#8A6A10]">
-                        {lang === 'ar' ? 'أكاديمية ونادي مايكرولاند' : 'MICROLAND ACADEMY & CLUB'} · {esp.entityType}
+                        {lang === 'ar' ? 'أكاديمية ونادي مايكرولاند' : 'MICROLAND ACADEMY & CLUB'} · {translateEsportsEntityType(esp.entityType, lang)}
                       </span>
                       <p className="text-sm font-bold text-[#071426] mt-0.5">{pick(esp.titleEn, esp.titleAr)}</p>
                     </button>
@@ -462,15 +466,19 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-mono-tabular font-bold text-[#D4AF37]">
-                        TRACK {track.code}
+                        {lang === 'ar' ? `المسار ${track.code}` : `TRACK ${track.code}`}
                       </span>
                       <div className="w-10 h-10 rounded-lg bg-[#102C50] border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
                         <Icon className="w-5 h-5" />
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <h3 className="text-xl font-bold text-white tracking-tight">{track.nameEn}</h3>
-                      <p className="text-sm font-semibold text-[#F5D061]">{track.nameAr}</p>
+                      <h3 className="text-xl font-bold text-white tracking-tight">
+                        {lang === 'ar' ? track.nameAr : track.nameEn}
+                      </h3>
+                      <p className="text-sm font-semibold text-[#F5D061]">
+                        {lang === 'ar' ? track.nameEn : track.nameAr}
+                      </p>
                     </div>
                     <p className="text-sm text-slate-300 leading-relaxed">
                       {lang === 'ar' ? track.subtitleAr : track.subtitleEn}
@@ -515,7 +523,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-5">
               <p className="text-xs font-bold uppercase tracking-widest text-[#8A6A10]">
-                MICRO LAND LEADERSHIP & ACHIEVEMENTS
+                {lang === 'ar' ? 'القيادة والإنجازات المؤسسية' : 'MICRO LAND LEADERSHIP & ACHIEVEMENTS'}
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#071426] leading-tight" style={{ textWrap: 'balance' }}>
                 {pick(leadershipProfile.fullNameEn, leadershipProfile.fullNameAr)}
@@ -619,7 +627,9 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="font-bold text-[#8A6A10]">{trackLabel(item.section)}</span>
-                        <span className="font-mono-tabular text-slate-500">{item.publishedAt}</span>
+                        <span className="font-mono-tabular text-slate-500">
+                          {translateDateLabel(item.publishedAt, lang)}
+                        </span>
                       </div>
                       <h3 className="text-lg font-bold text-[#071426] leading-snug">
                         <a
@@ -711,7 +721,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-[#8A6A10]">{trackLabel(ev.section)}</span>
                         <span className="px-2 py-0.5 rounded bg-[#071426] text-[#D4AF37] font-semibold">
-                          {ev.status}
+                          {translateEventStatus(ev.status, lang)}
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-[#071426]">{pick(ev.titleEn, ev.titleAr)}</h3>
@@ -750,7 +760,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-[#8A6A10] mb-1">
-                MICRO LAND CONFERENCES
+                {lang === 'ar' ? 'مؤتمرات وفعاليات مايكرولاند' : 'MICRO LAND CONFERENCES'}
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-[#071426]">
                 {lang === 'ar' ? 'أبرز المؤتمرات السابقة والأرشيف الموثق' : 'Top Past Conferences'}
@@ -835,7 +845,9 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                   className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex flex-col justify-end p-4 text-white">
-                  <span className="text-[11px] font-bold text-[#D4AF37]">{item.category}</span>
+                  <span className="text-[11px] font-bold text-[#D4AF37]">
+                    {translateMediaCategory(item.category, lang)}
+                  </span>
                   <span className="text-sm font-semibold line-clamp-1">{pick(item.titleEn, item.titleAr)}</span>
                   {item.mediaType === 'video' && <Play className="w-5 h-5 text-white mt-1" aria-hidden="true" />}
                 </div>

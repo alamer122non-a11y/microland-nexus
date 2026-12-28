@@ -1,7 +1,14 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Calendar, MapPin, Search, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { filterEvents, filterNewsArticles } from '../utils/nexusLogic';
+import {
+  filterEvents,
+  filterNewsArticles,
+  translateDateLabel,
+  translateEventStatus,
+  translateEventType,
+  translateNewsContentType,
+} from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 
 const VIEW_TABS = [
@@ -39,7 +46,7 @@ export function EventsPage({ navigate }: { navigate: (to: string) => void }) {
       <section className="bg-[#071426] text-white py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
           <p className="text-xs font-semibold text-[#D4AF37]">
-            MICRO LAND EVENTS & CONFERENCES
+            {lang === 'ar' ? 'فعاليات ومؤتمرات مايكرولاند' : 'MICRO LAND EVENTS & CONFERENCES'}
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold">
             {lang === 'ar' ? 'الفعاليات والمؤتمرات والأرشيف' : 'Events, Conferences & Past Archive'}
@@ -114,9 +121,9 @@ export function EventsPage({ navigate }: { navigate: (to: string) => void }) {
                   </div>
                   <div className="p-6 space-y-3">
                     <div className="flex items-center gap-2 text-xs text-slate-500">
-                      <span>{ev.eventType}</span>
+                      <span>{translateEventType(ev.eventType, lang)}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{ev.status}</span>
+                      <span>{translateEventStatus(ev.status, lang)}</span>
                     </div>
                     <h2 className="text-lg font-bold text-[#071426]">{pick(ev.titleEn, ev.titleAr)}</h2>
                     <p className="text-sm text-slate-600 line-clamp-2">
@@ -177,7 +184,9 @@ export function EventsPage({ navigate }: { navigate: (to: string) => void }) {
                   className="text-start p-4 rounded-xl border border-slate-200 bg-[#F2F5F9] hover:border-[#102C50] flex items-center justify-between gap-4 cursor-pointer"
                 >
                   <div>
-                    <p className="text-xs text-slate-500">{item.contentType} · {item.publishedAt}</p>
+                    <p className="text-xs text-slate-500">
+                      {translateNewsContentType(item.contentType, lang)} · {translateDateLabel(item.publishedAt, lang)}
+                    </p>
                     <p className="text-sm font-bold text-[#071426] mt-0.5">{pick(item.titleEn, item.titleAr)}</p>
                   </div>
                   <ArrowRight className={`w-4 h-4 text-[#102C50] shrink-0 ${lang === 'ar' ? 'rotate-180' : ''}`} />

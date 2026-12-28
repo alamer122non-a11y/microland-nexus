@@ -6,11 +6,16 @@ import type {
   EsportsProfile,
   EventCategoryItem,
   EventRegistration,
+  EventStatus,
   GroupEntitySector,
+  Language,
   LeadershipProfile,
   MicroLandGroupEntity,
   NewsArticle,
+  NewsContentType,
+  OnlineCourseStatus,
   PortalSection,
+  ProjectStatus,
   SiteSettings,
 } from '../types/nexus';
 
@@ -178,6 +183,333 @@ export const EVENT_CATEGORIES: EventCategoryItem[] = [
   { id: 'cat-community', slug: 'community-initiatives', nameEn: 'Community Initiatives', nameAr: 'مبادرات مجتمعية', displayOrder: 8 },
   { id: 'cat-tech', slug: 'tech-events', nameEn: 'Tech Events', nameAr: 'فعاليات تقنية', displayOrder: 9 },
 ];
+
+const EVENT_STATUS_AR: Record<EventStatus, string> = {
+  Upcoming: 'قادمة',
+  Ongoing: 'جارية الآن',
+  Completed: 'مكتملة',
+  Postponed: 'مؤجلة',
+  Cancelled: 'ملغاة',
+  Draft: 'مسودة',
+};
+
+const PROJECT_STATUS_AR: Record<ProjectStatus, string> = {
+  Active: 'قيد التنفيذ',
+  Completed: 'مكتمل',
+  Planned: 'مخطط له',
+};
+
+const ONLINE_COURSE_STATUS_AR: Record<OnlineCourseStatus, string> = {
+  'Live Now': 'مباشر الآن',
+  Upcoming: 'قادمة قريباً',
+  'Recording Available': 'متاح للتسجيل والمراجعة',
+  Completed: 'مكتملة',
+};
+
+const NEWS_CONTENT_TYPE_AR: Record<string, string> = {
+  'Group News': 'أخبار المجموعة',
+  'Official Announcement': 'إعلان رسمي',
+  'Tech News': 'أخبار تقنية',
+  Achievement: 'إنجاز',
+  Partnership: 'شراكة',
+  Report: 'تقرير',
+  Initiative: 'مبادرة',
+};
+
+const EVENT_TYPE_AR: Record<string, string> = {
+  Conference: 'مؤتمر',
+  Conferences: 'مؤتمرات',
+  Workshop: 'ورشة عمل',
+  Workshops: 'ورش عمل',
+  'Training Course': 'دورة تدريبية',
+  'Training Courses': 'دورات تدريبية',
+  Festival: 'مهرجان',
+  Festivals: 'مهرجانات',
+  Exhibition: 'معرض',
+  Exhibitions: 'معارض',
+  Competition: 'مسابقة',
+  Competitions: 'مسابقات',
+  Seminar: 'ندوة',
+  Seminars: 'ندوات',
+  'TV Seminar': 'ندوة تلفزيونية',
+  'Community Initiative': 'مبادرة مجتمعية',
+  'Community Initiatives': 'مبادرات مجتمعية',
+  'Tech Event': 'فعالية تقنية',
+  'Tech Events': 'فعاليات تقنية',
+  Webinar: 'ندوة عبر الإنترنت',
+  Tournament: 'بطولة',
+  'Sports Festival': 'مهرجان رياضي',
+};
+
+const MEDIA_CATEGORY_AR: Record<string, string> = {
+  All: 'الكل',
+  Conferences: 'مؤتمرات',
+  Festivals: 'مهرجانات',
+  Training: 'تدريب',
+  'Sudan Esports': 'الرياضة الإلكترونية السودانية',
+  Leadership: 'القيادة',
+  Corporate: 'مؤسسي',
+  Exhibitions: 'معارض',
+  'Dongola Events': 'فعاليات دنقلا',
+  Community: 'مجتمعي',
+  Workshops: 'ورش عمل',
+  Awareness: 'توعية',
+  Media: 'إعلام',
+  Sports: 'رياضة',
+  Esports: 'رياضة إلكترونية',
+  Technology: 'تقنية',
+  Education: 'تعليم',
+};
+
+const ESPORTS_STATUS_AR: Record<string, string> = {
+  Active: 'نشط',
+  Ongoing: 'جارٍ',
+  Upcoming: 'قادم',
+  Completed: 'مكتمل',
+  Planned: 'مخطط له',
+  Cancelled: 'ملغي',
+  Postponed: 'مؤجل',
+  Draft: 'مسودة',
+  'In Progress': 'قيد التنفيذ',
+  Published: 'منشور',
+};
+
+const ESPORTS_ENTITY_TYPE_AR: Record<string, string> = {
+  board_member: 'عضو مجلس الإدارة',
+  tournament: 'بطولة',
+  competition: 'مسابقة',
+  team: 'فريق',
+  participation: 'مشاركة',
+};
+
+function translateLookup(value: string | undefined | null, map: Record<string, string>, lang: Language): string {
+  const text = (value ?? '').trim();
+  if (!text) return '';
+  if (lang !== 'ar') return text;
+  return map[text] || text;
+}
+
+export function translateEventStatus(status: string | undefined | null, lang: Language): string {
+  return translateLookup(status, EVENT_STATUS_AR, lang);
+}
+
+export function translateProjectStatus(status: string | undefined | null, lang: Language): string {
+  return translateLookup(status, PROJECT_STATUS_AR, lang);
+}
+
+export function translateOnlineCourseStatus(status: string | undefined | null, lang: Language): string {
+  return translateLookup(status, ONLINE_COURSE_STATUS_AR, lang);
+}
+
+export function translateNewsContentType(contentType: string | undefined | null, lang: Language): string {
+  return translateLookup(contentType, NEWS_CONTENT_TYPE_AR, lang);
+}
+
+export function translateEventType(eventType: string | undefined | null, lang: Language): string {
+  return translateLookup(eventType, EVENT_TYPE_AR, lang);
+}
+
+export function translateMediaCategory(category: string | undefined | null, lang: Language): string {
+  return translateLookup(category, MEDIA_CATEGORY_AR, lang);
+}
+
+export function translateEsportsStatus(status: string | undefined | null, lang: Language): string {
+  return translateLookup(status, ESPORTS_STATUS_AR, lang);
+}
+
+export function translateEsportsEntityType(entityType: string | undefined | null, lang: Language): string {
+  return translateLookup(entityType, ESPORTS_ENTITY_TYPE_AR, lang);
+}
+
+function arabicEpisodesLabel(count: number): string {
+  if (count === 1) return 'حلقة واحدة';
+  if (count === 2) return 'حلقتان';
+  if (count >= 3 && count <= 10) return `${count} حلقات`;
+  return `${count} حلقة`;
+}
+
+export function translateDurationLabel(label: string | undefined | null, lang: Language): string {
+  const text = (label ?? '').trim();
+  if (!text || lang !== 'ar') return text;
+  return text
+    .replace(/(\d+)\s*min\b/gi, (_, n: string) => `${n} دقيقة`)
+    .replace(/(\d+)\s*Episodes?\b/gi, (_, n: string) => arabicEpisodesLabel(Number(n)));
+}
+
+export function translateTimeLabel(label: string | undefined | null, lang: Language): string {
+  const text = (label ?? '').trim();
+  if (!text || lang !== 'ar') return text;
+  return text.replace(/Sudan\s*Time/gi, 'بتوقيت السودان');
+}
+
+const ARABIC_MONTHS = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+const ENGLISH_MONTH_INDEX: Record<string, number> = {
+  jan: 0,
+  january: 0,
+  feb: 1,
+  february: 1,
+  mar: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  may: 4,
+  jun: 5,
+  june: 5,
+  jul: 6,
+  july: 6,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  oct: 9,
+  october: 9,
+  nov: 10,
+  november: 10,
+  dec: 11,
+  december: 11,
+};
+
+function monthIndex(token: string): number | null {
+  const idx = ENGLISH_MONTH_INDEX[token.toLowerCase()];
+  return typeof idx === 'number' ? idx : null;
+}
+
+export function translateDateLabel(label: string | undefined | null, lang: Language): string {
+  const text = (label ?? '').trim();
+  if (!text || lang !== 'ar') return text;
+
+  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) {
+    const idx = Number(iso[2]) - 1;
+    if (idx >= 0 && idx < 12) {
+      return `${Number(iso[3])} ${ARABIC_MONTHS[idx]} ${iso[1]}`;
+    }
+    return text;
+  }
+
+  let match = text.match(
+    /^([A-Za-z]+)\.?\s+(\d{1,2})\s*[–—-]\s*(?:([A-Za-z]+)\.?\s+)?(\d{1,2}),?\s*(\d{4})$/,
+  );
+  if (match) {
+    const firstIdx = monthIndex(match[1]);
+    const secondIdx = match[3] ? monthIndex(match[3]) : firstIdx;
+    if (firstIdx !== null && secondIdx !== null) {
+      if (firstIdx === secondIdx) {
+        return `${Number(match[2])} – ${Number(match[4])} ${ARABIC_MONTHS[firstIdx]} ${match[5]}`;
+      }
+      return `${Number(match[2])} ${ARABIC_MONTHS[firstIdx]} – ${Number(match[4])} ${ARABIC_MONTHS[secondIdx]} ${match[5]}`;
+    }
+  }
+
+  match = text.match(/^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/);
+  if (match) {
+    const idx = monthIndex(match[1]);
+    if (idx !== null) return `${Number(match[2])} ${ARABIC_MONTHS[idx]} ${match[3]}`;
+  }
+
+  match = text.match(/^([A-Za-z]+)\.?\s+(\d{4})$/);
+  if (match) {
+    const idx = monthIndex(match[1]);
+    if (idx !== null) return `${ARABIC_MONTHS[idx]} ${match[2]}`;
+  }
+
+  return text
+    .replace(/\b([A-Za-z]+)\b/g, (token) => {
+      const idx = monthIndex(token);
+      return idx !== null ? ARABIC_MONTHS[idx] : token;
+    })
+    .replace(/\bSince\b/gi, 'منذ')
+    .replace(/\bPresent\b/gi, 'حتى الآن');
+}
+
+const AUTHOR_NAME_AR: Record<string, string> = {
+  'Eng. Nizar Hassan Hussein': 'م. نزار حسن حسين',
+  'Sudan Esports Media Desk': 'المكتب الإعلامي للرياضة الإلكترونية السودانية',
+  'MicroLand Media Desk': 'المكتب الإعلامي لمايكرولاند',
+  'MicroLand Editorial': 'هيئة تحرير مايكرولاند',
+  'MicroLand Group': 'مجموعة مايكرولاند',
+  'MicroLand Conferences Office': 'مكتب مؤتمرات مايكرولاند',
+  'MicroLand Academic Desk': 'المكتب الأكاديمي لمايكرولاند',
+  'Eng. Ismail Babiker · Asdaa Sudania': 'م. إسماعيل بابكر · أصداء سودانية',
+  'MicroLand Training Center': 'مركز مايكرولاند للتدريب',
+  'MicroLand Archive Team': 'فريق أرشيف مايكرولاند',
+};
+
+const AUTHOR_KEYS_BY_LENGTH = Object.keys(AUTHOR_NAME_AR).sort((a, b) => b.length - a.length);
+
+export function translateAuthorName(name: string | undefined | null, lang: Language): string {
+  const text = (name ?? '').trim();
+  if (!text || lang !== 'ar') return text;
+  let out = text;
+  for (const key of AUTHOR_KEYS_BY_LENGTH) {
+    if (out.includes(key)) {
+      out = out.split(key).join(AUTHOR_NAME_AR[key]);
+    }
+  }
+  return out;
+}
+
+const NEWS_TAG_AR: Record<string, string> = {
+  Leadership: 'القيادة',
+  'Sudan Esports': 'الرياضة الإلكترونية السودانية',
+  'Republic Championship 2026': 'بطولة الجمهورية 2026',
+  Omdurman: 'أم درمان',
+  'Sudan Food Expo 2026': 'معرض السودان للأغذية 2026',
+  'Khartoum International Fair': 'معرض الخرطوم الدولي',
+  'University of Technology': 'جامعة التكنولوجيا',
+  'MicroLand Group': 'مجموعة مايكرولاند',
+  'Khartoum TV': 'تلفزيون الخرطوم',
+  'Sudan Esports League': 'دوري الرياضة الإلكترونية السوداني',
+  Academy: 'الأكاديمية',
+  'Khartoum State': 'ولاية الخرطوم',
+  'Human Development': 'التنمية البشرية',
+  Partnerships: 'الشراكات',
+  Festival: 'مهرجان',
+  Dongola: 'دنقلا',
+  'Northern State': 'الولاية الشمالية',
+  'Sada Al-Shamal': 'صدى الشمال',
+  'Digital Transformation': 'التحول الرقمي',
+  Drones: 'الطائرات المسيرة',
+  'Technical Sciences': 'العلوم التقنية',
+  'MicroLand Nexus': 'منصة مايكرولاند الرقمية',
+  Corporate: 'مؤسسي',
+  Archive: 'الأرشيف',
+  Khartoum: 'الخرطوم',
+  'Karary University': 'جامعة كرري',
+  Workshops: 'ورش عمل',
+  Cybersecurity: 'الأمن السيبراني',
+  AI: 'الذكاء الاصطناعي',
+  CyberSecurity: 'الأمن السيبراني',
+  MicroLand: 'مايكرولاند',
+  'Training Courses': 'دورات تدريبية',
+  'Computer Fundamentals': 'أساسيات الحاسوب',
+  'Ministry of Production': 'وزارة الإنتاج',
+  'Smart Dashboards': 'لوحات المعلومات الذكية',
+  'Qasr Al-Nada': 'قصر الندى',
+  LiqaaAlwafa: 'لقاء الوفاء',
+};
+
+export function translateNewsTag(tag: string | undefined | null, lang: Language): string {
+  const text = (tag ?? '').trim();
+  if (!text || lang !== 'ar') return text;
+  if (NEWS_TAG_AR[text]) return NEWS_TAG_AR[text];
+  return translateDateLabel(text, lang);
+}
 
 const ALL_ADMIN_SECTIONS: AdminSection[] = [
   'overview',

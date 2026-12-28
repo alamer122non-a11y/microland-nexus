@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Search } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { PORTAL_SECTIONS, filterNewsArticles } from '../utils/nexusLogic';
+import {
+  PORTAL_SECTIONS,
+  filterNewsArticles,
+  translateAuthorName,
+  translateDateLabel,
+} from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 import type { PortalSection } from '../types/nexus';
 
@@ -28,7 +33,7 @@ export function NewsroomPage({ navigate }: { navigate: (to: string) => void }) {
 
   const trackLabel = (sec: PortalSection | undefined) => {
     const found = PORTAL_SECTIONS.find((s) => s.id === (sec || 'micro_land_group'));
-    if (!found) return 'MICRO LAND GROUP';
+    if (!found) return lang === 'ar' ? 'مجموعة مايكرولاند' : 'MICRO LAND GROUP';
     return lang === 'ar' ? found.nameAr : found.nameEn;
   };
 
@@ -142,7 +147,9 @@ export function NewsroomPage({ navigate }: { navigate: (to: string) => void }) {
                   <div className="p-6 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-bold text-[#8A6A10]">{trackLabel(item.section)}</span>
-                      <span className="font-mono-tabular text-slate-500">{item.publishedAt}</span>
+                      <span className="font-mono-tabular text-slate-500">
+                        {translateDateLabel(item.publishedAt, lang)}
+                      </span>
                     </div>
                     <h2 className="text-lg font-bold text-[#071426] leading-snug">
                       <a
@@ -162,7 +169,7 @@ export function NewsroomPage({ navigate }: { navigate: (to: string) => void }) {
                   </div>
                 </div>
                 <div className="px-6 pb-6 pt-2 flex items-center justify-between text-xs text-slate-500">
-                  <span>{item.authorName}</span>
+                  <span>{translateAuthorName(item.authorName, lang)}</span>
                   <button
                     type="button"
                     onClick={() => navigate(`/news/${item.slug}`)}

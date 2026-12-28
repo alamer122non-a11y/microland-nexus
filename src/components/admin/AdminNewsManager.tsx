@@ -424,7 +424,8 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
                     {item.status} {item.isHidden ? `(${lang === 'ar' ? 'مخفي' : 'Hidden'})` : ''}
                   </td>
                   <td className="py-3 px-4 text-xs font-mono-tabular text-slate-500">{item.publishedAt}</td>
-                  <td className="py-3 px-4 text-end space-x-1">
+                  <td className="py-3 px-4 text-end">
+                    <div className="inline-flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => void handleToggleHide(item)}
@@ -448,6 +449,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
+                    </div>
                   </td>
                 </tr>
               ))}

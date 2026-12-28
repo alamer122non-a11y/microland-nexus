@@ -13,7 +13,12 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { filterNewsArticles, sanitizeExternalUrl } from '../utils/nexusLogic';
+import {
+  filterNewsArticles,
+  sanitizeExternalUrl,
+  translateDateLabel,
+  translateProjectStatus,
+} from '../utils/nexusLogic';
 import { GroupEntitiesShowcase } from '../components/GroupEntitiesShowcase';
 
 export function GroupTrackPage({ navigate }: { navigate: (to: string) => void }) {
@@ -53,7 +58,7 @@ export function GroupTrackPage({ navigate }: { navigate: (to: string) => void })
             <span>{lang === 'ar' ? 'المسار المؤسسي الأول | 01' : 'Institutional Track 01'}</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight max-w-4xl">
-            MICRO LAND GROUP
+            {lang === 'ar' ? 'مجموعة مايكرولاند' : 'MICRO LAND GROUP'}
           </h1>
           <p className="text-lg sm:text-xl text-[#F5D061] font-medium max-w-3xl">
             {lang === 'ar'
@@ -237,7 +242,9 @@ export function GroupTrackPage({ navigate }: { navigate: (to: string) => void })
                     {ach.yearLabel}
                   </span>
                   {ach.metricValue && (
-                    <span className="text-xs font-bold text-[#8A6A10] font-mono-tabular">{ach.metricValue}</span>
+                    <span className="text-xs font-bold text-[#8A6A10] font-mono-tabular">
+                      {translateDateLabel(ach.metricValue, lang)}
+                    </span>
                   )}
                 </div>
                 <h3 className="text-base font-bold text-[#071426]">{pick(ach.titleEn, ach.titleAr)}</h3>
@@ -292,7 +299,7 @@ export function GroupTrackPage({ navigate }: { navigate: (to: string) => void })
                           {pick(proj.domainEn, proj.domainAr)}
                         </span>
                         <span className="px-2 py-0.5 rounded bg-[#071426] text-[#D4AF37] font-semibold">
-                          {proj.status}
+                          {translateProjectStatus(proj.status, lang)}
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-[#071426]">{pick(proj.titleEn, proj.titleAr)}</h3>

@@ -104,7 +104,15 @@ export function Navbar({ currentPath, navigate }: NavbarProps) {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-label={
+              lang === 'ar'
+                ? mobileOpen
+                  ? 'إغلاق قائمة التنقل'
+                  : 'فتح قائمة التنقل'
+                : mobileOpen
+                  ? 'Close navigation menu'
+                  : 'Open navigation menu'
+            }
             aria-expanded={mobileOpen}
             className="lg:hidden p-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >

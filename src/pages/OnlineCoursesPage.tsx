@@ -16,7 +16,11 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { submitPublicOnlineCourseRegistrationApi } from '../services/cmsApiService';
 import type { OnlineCourse, OnlineCourseStatus, OnlinePlatform } from '../types/nexus';
-import { onlineCourseRegistrationSchema, sanitizeMeetingUrl } from '../utils/nexusLogic';
+import {
+  onlineCourseRegistrationSchema,
+  sanitizeMeetingUrl,
+  translateTimeLabel,
+} from '../utils/nexusLogic';
 
 export function OnlineCoursesPage() {
   const { lang, pick, onlineCourses, onlineAccessGrants, grantOnlineCourseAccess } = useApp();
@@ -343,7 +347,7 @@ export function OnlineCoursesPage() {
                       </div>
                       <div className="flex items-center gap-2 bg-slate-950/60 border border-slate-800/80 rounded-lg px-3 py-2">
                         <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" aria-hidden="true" />
-                        <span className="font-mono-tabular truncate">{course.timeLabel}</span>
+                        <span className="font-mono-tabular truncate">{translateTimeLabel(course.timeLabel, lang)}</span>
                       </div>
                       <div className="flex items-center gap-2 bg-slate-950/60 border border-slate-800/80 rounded-lg px-3 py-2">
                         <UserCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" aria-hidden="true" />
@@ -435,7 +439,7 @@ export function OnlineCoursesPage() {
                       <div className="flex items-center justify-between gap-3 text-xs">
                         <span className="text-slate-400">{lang === 'ar' ? 'موعد الجلسة' : 'Session Time'}</span>
                         <span className="font-mono-tabular text-slate-200">
-                          {activeGrant.joinDetails.sessionDate} · {activeGrant.joinDetails.timeLabel}
+                          {activeGrant.joinDetails.sessionDate} · {translateTimeLabel(activeGrant.joinDetails.timeLabel, lang)}
                         </span>
                       </div>
 

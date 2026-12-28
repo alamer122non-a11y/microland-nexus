@@ -157,7 +157,23 @@ export async function fetchServerPublicPortal(signal?: AbortSignal): Promise<Pub
   if (isSupabaseConfigured) {
     return fetchSupabasePublicPortal();
   }
-  return apiJson<PublicPortalPayload>('/api/public/portal', { method: 'GET', signal });
+  const res = await fetch('/api/public/portal', {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`Request failed (${res.status})`);
+  }
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error('Portal API returned a non-JSON response');
+  }
+  const data = (await res.json().catch(() => null)) as PublicPortalPayload | null;
+  if (!data || typeof data !== 'object' || !data.settings || typeof data.settings !== 'object') {
+    throw new Error('Portal API returned an invalid payload');
+  }
+  return data;
 }
 
 export async function fetchBootstrapStatus(signal?: AbortSignal): Promise<{ bootstrapRequired: boolean }> {

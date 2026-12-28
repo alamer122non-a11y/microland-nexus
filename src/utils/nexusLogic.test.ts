@@ -37,6 +37,17 @@ import {
   sanitizeMeetingUrl,
   searchPlatformContent,
   strongPasswordSchema,
+  translateAuthorName,
+  translateDateLabel,
+  translateDurationLabel,
+  translateEsportsEntityType,
+  translateEventStatus,
+  translateEventType,
+  translateMediaCategory,
+  translateNewsContentType,
+  translateNewsTag,
+  translateProjectStatus,
+  translateTimeLabel,
 } from './nexusLogic';
 import { INITIAL_ONLINE_COURSES, MICROLAND_GROUP_ENTITIES } from '../../server/bootstrapSeed';
 import type { CorporateEvent, EsportsEntityItem, NewsArticle } from '../types/nexus';
@@ -750,5 +761,24 @@ test('buildAudioRegistrationsCsv and buildOnlineRegistrationsCsv serialize exact
   assert.equal(onlineLines[1].includes('"Google Meet"'), true);
   assert.equal(onlineLines[1].includes('"\'+Injected User"'), true);
   assert.equal(onlineLines[1].includes('"\'-DashNote"'), true);
+});
+
+test('Arabic localization helpers translate statuses, categories, dates, durations, and authors', () => {
+  assert.equal(translateEventStatus('Completed', 'ar'), 'مكتملة');
+  assert.equal(translateEventStatus('Completed', 'en'), 'Completed');
+  assert.equal(translateProjectStatus('Active', 'ar'), 'قيد التنفيذ');
+  assert.equal(translateEventType('Training Courses', 'ar'), 'دورات تدريبية');
+  assert.equal(translateNewsContentType('Official Announcement', 'ar'), 'إعلان رسمي');
+  assert.equal(translateMediaCategory('Sudan Esports', 'ar'), 'الرياضة الإلكترونية السودانية');
+  assert.equal(translateEsportsEntityType('board_member', 'ar'), 'عضو مجلس الإدارة');
+  assert.equal(translateDurationLabel('28 min · 3 Episodes', 'ar'), '28 دقيقة · 3 حلقات');
+  assert.equal(translateTimeLabel('19:00 - 21:00 (Sudan Time)', 'ar'), '19:00 - 21:00 (بتوقيت السودان)');
+  assert.equal(translateDateLabel('2026-11-27', 'ar'), '27 نوفمبر 2026');
+  assert.equal(translateDateLabel('Nov 5 – Nov 25, 2026', 'ar'), '5 – 25 نوفمبر 2026');
+  assert.equal(translateDateLabel('Jan 2026', 'ar'), 'يناير 2026');
+  assert.equal(translateDateLabel('2026-11-27', 'en'), '2026-11-27');
+  assert.equal(translateAuthorName('Eng. Nizar Hassan Hussein', 'ar'), 'م. نزار حسن حسين');
+  assert.equal(translateNewsTag('Digital Transformation', 'ar'), 'التحول الرقمي');
+  assert.equal(translateNewsTag('August 2024', 'ar'), 'أغسطس 2024');
 });
 

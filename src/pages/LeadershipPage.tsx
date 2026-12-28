@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SafeImage } from '../components/SafeImage';
-import { sanitizeExternalUrl } from '../utils/nexusLogic';
+import { sanitizeExternalUrl, translateDateLabel } from '../utils/nexusLogic';
 import type { LeadershipBioSectionItem } from '../types/nexus';
 
 type BioTab =
@@ -59,7 +59,7 @@ export function LeadershipPage({ navigate }: { navigate: (to: string) => void })
               <h3 className="text-base font-bold text-[#071426]">{pick(item.titleEn, item.titleAr)}</h3>
               {item.period && (
                 <span className="text-xs font-mono-tabular font-semibold text-[#8A6A10] shrink-0">
-                  {item.period}
+                  {translateDateLabel(item.period, lang)}
                 </span>
               )}
             </div>
@@ -81,7 +81,7 @@ export function LeadershipPage({ navigate }: { navigate: (to: string) => void })
       <section className="bg-[#071426] text-white py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
           <p className="text-xs font-semibold tracking-wider text-[#D4AF37]">
-            MICRO LAND LEADERSHIP & ACHIEVEMENTS
+            {lang === 'ar' ? 'القيادة والإنجازات المؤسسية' : 'MICRO LAND LEADERSHIP & ACHIEVEMENTS'}
           </p>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-8 space-y-4">

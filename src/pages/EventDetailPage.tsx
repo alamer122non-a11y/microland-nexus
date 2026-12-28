@@ -20,6 +20,8 @@ import {
   buildSocialShareUrls,
   registrationFormSchema,
   sanitizeExternalUrl,
+  translateEventStatus,
+  translateEventType,
 } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 
@@ -176,9 +178,9 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
           <div className="lg:col-span-7 space-y-8">
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span>{event.eventType}</span>
+                <span>{translateEventType(event.eventType, lang)}</span>
                 <span aria-hidden="true">·</span>
-                <span>{event.status}</span>
+                <span>{translateEventStatus(event.status, lang)}</span>
                 <span aria-hidden="true">·</span>
                 <span>{pick(event.organizerEn, event.organizerAr)}</span>
               </div>

@@ -38,7 +38,7 @@ export function Footer({ navigate }: { navigate: (to: string) => void }) {
         { to: '/partners', en: 'Partners', ar: 'شركاؤنا' },
         { to: '/about', en: 'About MicroLand', ar: 'من نحن' },
         { to: '/contact', en: 'Contact Us', ar: 'تواصل معنا' },
-        { to: '/admin', en: 'دخول المشرفين | Admin Access', ar: 'دخول المشرفين | لوحة التحكم' },
+        { to: '/admin', en: 'Admin Access', ar: 'دخول المشرفين | لوحة التحكم' },
       ],
     },
   ];
@@ -98,8 +98,8 @@ export function Footer({ navigate }: { navigate: (to: string) => void }) {
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <p>
-            © {new Date().getFullYear()} MicroLand Group.{' '}
-            {lang === 'ar' ? 'جميع الحقوق محفوظة.' : 'All rights reserved.'}
+            © {new Date().getFullYear()}{' '}
+            {lang === 'ar' ? 'مجموعة مايكرولاند. جميع الحقوق محفوظة.' : 'MicroLand Group. All rights reserved.'}
           </p>
           <div className="flex items-center gap-5">
             {settings.socialLinks?.facebook && sanitizeExternalUrl(settings.socialLinks.facebook) && (

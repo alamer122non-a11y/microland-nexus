@@ -1,5 +1,6 @@
 import { Award, CheckCircle2, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
+import { translateDateLabel } from '../utils/nexusLogic';
 
 export function AchievementsPage({ navigate }: { navigate: (to: string) => void }) {
   const { lang, pick, achievements, teamMembers, leadershipProfile } = useApp();
@@ -9,7 +10,7 @@ export function AchievementsPage({ navigate }: { navigate: (to: string) => void 
       <section className="bg-[#071426] text-white py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
           <p className="text-xs font-semibold text-[#D4AF37]">
-            MICRO LAND LEADERSHIP & ACHIEVEMENTS
+            {lang === 'ar' ? 'القيادة والإنجازات المؤسسية' : 'MICRO LAND LEADERSHIP & ACHIEVEMENTS'}
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold">
             {lang === 'ar' ? 'الإنجازات المؤسسية ومحطات التوثيق' : 'Documented Achievements & Milestones'}
@@ -33,7 +34,9 @@ export function AchievementsPage({ navigate }: { navigate: (to: string) => void 
               </div>
               <h2 className="text-lg font-bold text-[#071426]">{pick(ach.titleEn, ach.titleAr)}</h2>
               {ach.metricValue && (
-                <p className="text-2xl font-bold font-mono-tabular text-[#102C50]">{ach.metricValue}</p>
+                <p className="text-2xl font-bold font-mono-tabular text-[#102C50]">
+                  {translateDateLabel(ach.metricValue, lang)}
+                </p>
               )}
               <p className="text-sm text-slate-700 leading-relaxed">{pick(ach.descriptionEn, ach.descriptionAr)}</p>
               {(ach.sourceNoteEn || ach.sourceNoteAr) && (
