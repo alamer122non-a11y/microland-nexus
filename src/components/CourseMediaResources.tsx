@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import type { AudioCourse, AudioEpisode, CourseResourceKind, Language } from '../types/nexus';
 import {
+  MAX_INLINE_VIDEO_DURATION_SEC,
   collectCourseResources,
+  formatClock,
   formatFileSize,
   getResourceKindLabel,
   getSlidesEmbedUrl,
@@ -32,6 +34,7 @@ function KindIcon({ kind, className }: { kind: CourseResourceKind; className?: s
   if (kind === 'slides') return <Presentation className={className} aria-hidden="true" />;
   if (kind === 'pdf') return <FileText className={className} aria-hidden="true" />;
   if (kind === 'audio') return <Music className={className} aria-hidden="true" />;
+  if (kind === 'download') return <Download className={className} aria-hidden="true" />;
   return <Link2 className={className} aria-hidden="true" />;
 }
 
@@ -54,11 +57,51 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
   const activeTitle = lang === 'ar' ? active.titleAr : active.titleEn;
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const absoluteUrl = toAbsoluteUrl(active.url, origin) || active.url;
-  const fileMeta = [getResourceKindLabel(active.kind, lang), active.fileName, formatFileSize(active.sizeBytes)]
+  const isDownloadResource =
+    active.kind === 'download' ||
+    (active.kind === 'video' && (active.durationSec || 0) > MAX_INLINE_VIDEO_DURATION_SEC);
+  const fileMeta = [
+    getResourceKindLabel(active.kind, lang),
+    active.kind === 'download' ? getResourceKindLabel('video', lang) : '',
+    active.fileName,
+    active.durationSec ? formatClock(active.durationSec) : '',
+    formatFileSize(active.sizeBytes),
+  ]
     .filter(Boolean)
     .join(' · ');
 
   const renderPreview = () => {
+    if (isDownloadResource) {
+      return (
+        <div className="rounded-xl bg-[#0B1D36] border border-white/10 p-6 text-center space-y-3">
+          <Download className="w-8 h-8 text-[#D4AF37] mx-auto" aria-hidden="true" />
+          <p className="text-sm font-semibold text-white">
+            {lang === 'ar'
+              ? 'فيديو طويل (أكثر من 30 دقيقة) — متاح كرابط تنزيل'
+              : 'Long video (over 30 minutes) — available as a download link'}
+          </p>
+          <p className="text-xs text-slate-300">
+            {lang === 'ar'
+              ? 'حمّل الفيديو لمشاهدته في الوقت الذي يناسبك.'
+              : 'Download the video to watch it at your convenience.'}
+          </p>
+          <p className="text-xs text-slate-400 break-all" dir="ltr">
+            {active.url}
+          </p>
+          <a
+            href={absoluteUrl}
+            download={active.fileName || undefined}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#071426] text-xs font-bold hover:bg-[#E5C158] transition-colors"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            <span>{lang === 'ar' ? 'تحميل الفيديو' : 'Download Video'}</span>
+          </a>
+        </div>
+      );
+    }
+
     if (active.kind === 'video') {
       const embedUrl = getVideoEmbedUrl(active.url);
       if (embedUrl) {
@@ -235,6 +278,7 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
                   {r.scope === 'episode'
                     ? ` · ${lang === 'ar' ? 'مرفق بالحلقة' : 'Episode attachment'}`
                     : ''}
+                  {r.durationSec ? ` · ${formatClock(r.durationSec)}` : ''}
                   {r.sizeBytes ? ` · ${formatFileSize(r.sizeBytes)}` : ''}
                 </span>
               </span>
@@ -268,7 +312,15 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-semibold hover:bg-[#102C50] transition-colors"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === 'ar' ? 'تحميل الملف' : 'Download'}</span>
+              <span>
+                {isDownloadResource
+                  ? lang === 'ar'
+                    ? 'تحميل الفيديو'
+                    : 'Download Video'
+                  : lang === 'ar'
+                    ? 'تحميل الملف'
+                    : 'Download'}
+              </span>
             </a>
           </div>
         </div>

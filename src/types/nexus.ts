@@ -632,7 +632,7 @@ export interface MicroLandGroupEntity {
   goalsEn?: string[];
 }
 
-export type CourseResourceKind = 'video' | 'slides' | 'pdf' | 'audio' | 'link';
+export type CourseResourceKind = 'video' | 'slides' | 'pdf' | 'audio' | 'download' | 'link';
 
 export interface CourseResource {
   id: string;
@@ -643,6 +643,8 @@ export interface CourseResource {
   fileName?: string;
   mimeType?: string;
   sizeBytes?: number;
+  /** Media duration in seconds (used to enforce the 30-minute inline video limit). */
+  durationSec?: number;
 }
 
 export interface AudioEpisode {

@@ -27,7 +27,7 @@ import type { AudioCourse, AudioEpisode, Language } from '../types/nexus';
 
 function CourseMediaBadges({ course, lang }: { course: AudioCourse; lang: Language }) {
   const counts = getCourseResourceCounts(course);
-  const items = (['video', 'slides', 'pdf'] as const)
+  const items = (['video', 'slides', 'pdf', 'download'] as const)
     .filter((kind) => counts[kind] > 0)
     .map((kind) => ({
       kind,

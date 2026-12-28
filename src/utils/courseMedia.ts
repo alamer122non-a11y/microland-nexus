@@ -8,7 +8,10 @@ import type {
 
 export const DEFAULT_AUDIO_BASE_PATH = '/media/courses/audio';
 
-export const COURSE_RESOURCE_KINDS: CourseResourceKind[] = ['video', 'slides', 'pdf', 'audio', 'link'];
+/** Maximum duration (seconds) for an inline/playable course video. Longer videos must use a download link. */
+export const MAX_INLINE_VIDEO_DURATION_SEC = 30 * 60;
+
+export const COURSE_RESOURCE_KINDS: CourseResourceKind[] = ['video', 'slides', 'pdf', 'audio', 'download', 'link'];
 
 const EXTENSION_MIME_MAP: Record<string, string> = {
   jpg: 'image/jpeg',
@@ -166,6 +169,7 @@ export function defaultResourceTitle(kind: CourseResourceKind, lang: Language, s
     slides: { courseAr: 'العرض التقديمي للدورة', courseEn: 'Course Presentation', epAr: 'عرض الحلقة التقديمي', epEn: 'Episode Slides' },
     pdf: { courseAr: 'ملف PDF للدورة', courseEn: 'Course PDF', epAr: 'ملف PDF للحلقة', epEn: 'Episode PDF' },
     audio: { courseAr: 'تسجيل صوتي للدورة', courseEn: 'Course Audio', epAr: 'تسجيل صوتي للحلقة', epEn: 'Episode Audio' },
+    download: { courseAr: 'رابط تنزيل الفيديو', courseEn: 'Video Download Link', epAr: 'رابط تنزيل مرفق بالحلقة', epEn: 'Episode Download Link' },
     link: { courseAr: 'رابط مرفق بالدورة', courseEn: 'Course Link', epAr: 'رابط مرفق بالحلقة', epEn: 'Episode Link' },
   };
   const entry = labels[kind];
@@ -221,6 +225,7 @@ export function collectCourseResources(course: AudioCourse | null | undefined, e
       fileName: raw.fileName,
       mimeType: raw.mimeType,
       sizeBytes: raw.sizeBytes,
+      durationSec: raw.durationSec,
       scope,
     });
   };
@@ -287,13 +292,14 @@ export function getResourceKindLabel(kind: CourseResourceKind, lang: Language): 
     slides: { ar: 'عرض تقديمي', en: 'Presentation' },
     pdf: { ar: 'ملف PDF', en: 'PDF' },
     audio: { ar: 'صوت', en: 'Audio' },
+    download: { ar: 'رابط تنزيل', en: 'Download Link' },
     link: { ar: 'رابط', en: 'Link' },
   };
   return lang === 'ar' ? labels[kind].ar : labels[kind].en;
 }
 
 export function getCourseResourceCounts(course: AudioCourse | null | undefined): Record<CourseResourceKind, number> {
-  const counts: Record<CourseResourceKind, number> = { video: 0, slides: 0, pdf: 0, audio: 0, link: 0 };
+  const counts: Record<CourseResourceKind, number> = { video: 0, slides: 0, pdf: 0, audio: 0, download: 0, link: 0 };
   if (!course) return counts;
   const seen = new Set<string>();
   const add = (list: CollectedCourseResource[]) => {

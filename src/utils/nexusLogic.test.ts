@@ -856,4 +856,25 @@ test('course media helpers resolve audio fallbacks and collect uploaded resource
   const counts = media.getCourseResourceCounts(course);
   assert.equal(counts.video, 1);
   assert.equal(counts.pdf, 1);
+
+  assert.equal(media.MAX_INLINE_VIDEO_DURATION_SEC, 1800);
+  assert.ok(media.COURSE_RESOURCE_KINDS.includes('download'));
+  const downloadCourse = {
+    ...course,
+    videoUrl: undefined,
+    resources: [
+      {
+        id: 'res-dl',
+        kind: 'download',
+        titleAr: 'x',
+        titleEn: 'x',
+        url: 'https://drive.google.com/file/d/long-video/view',
+      },
+    ],
+    episodes: [],
+  };
+  const downloadResources = media.collectCourseResources(downloadCourse, null);
+  assert.equal(downloadResources.length, 1);
+  assert.equal(downloadResources[0].kind, 'download');
+  assert.equal(media.getCourseResourceCounts(downloadCourse).download, 1);
 });

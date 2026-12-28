@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AudioLines,
   Clock,
+  Download,
   ExternalLink,
   FileText,
   Film,
@@ -20,6 +21,7 @@ import { saveCmsBlobApi, uploadProtectedFileApi } from '../../services/cmsApiSer
 import type { AudioCourse, AudioEpisode, CourseResource, CourseResourceKind } from '../../types/nexus';
 import {
   DEFAULT_AUDIO_BASE_PATH,
+  MAX_INLINE_VIDEO_DURATION_SEC,
   defaultResourceTitle,
   formatClock,
   formatFileSize,
@@ -78,6 +80,40 @@ function readAudioDurationSec(file: File): Promise<number | null> {
   });
 }
 
+function readVideoDurationSec(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    let settled = false;
+    let timer = 0;
+    const finish = (value: number | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(objectUrl);
+      video.removeAttribute('src');
+      resolve(value);
+    };
+    video.preload = 'metadata';
+    video.muted = true;
+    video.onloadedmetadata = () => {
+      const d = video.duration;
+      finish(Number.isFinite(d) && d > 0 ? d : null);
+    };
+    video.onerror = () => finish(null);
+    timer = window.setTimeout(() => finish(null), 15000);
+    video.src = objectUrl;
+  });
+}
+
+function isVideoSlotKind(kind: CourseResourceKind): boolean {
+  return kind === 'video' || kind === 'download';
+}
+
 function recalcTotalDurationLabel(episodes: AudioEpisode[]): string {
   const totalSec = episodes.reduce((sum, ep) => sum + Math.max(0, Number(ep.durationSec) || 0), 0);
   const mins = Math.max(1, Math.round(totalSec / 60));
@@ -89,6 +125,7 @@ function ResourceKindIcon({ kind, className }: { kind: CourseResourceKind; class
   if (kind === 'slides') return <Presentation className={className} aria-hidden="true" />;
   if (kind === 'pdf') return <FileText className={className} aria-hidden="true" />;
   if (kind === 'audio') return <Music className={className} aria-hidden="true" />;
+  if (kind === 'download') return <Download className={className} aria-hidden="true" />;
   return <Link2 className={className} aria-hidden="true" />;
 }
 
@@ -108,7 +145,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   const [draft, setDraft] = useState<AudioCourse | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-  const [videoMode, setVideoMode] = useState<'upload' | 'link'>('upload');
+  const [videoMode, setVideoMode] = useState<'upload' | 'link' | 'download'>('upload');
   const [videoLinkValue, setVideoLinkValue] = useState('');
   const [videoTitleAr, setVideoTitleAr] = useState('');
   const [videoTitleEn, setVideoTitleEn] = useState('');
@@ -138,8 +175,8 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   const isBusy = saving || Boolean(uploadingKey);
   const resourceCounts = draft ? getCourseResourceCounts(draft) : null;
   const existingVideo = draft
-    ? (draft.resources || []).find((r) => r.kind === 'video') ||
-      (draft.videoUrl ? { url: draft.videoUrl, fileName: '' } : null)
+    ? (draft.resources || []).find((r) => isVideoSlotKind(r.kind)) ||
+      (draft.videoUrl ? { url: draft.videoUrl, fileName: '', kind: 'video' as CourseResourceKind } : null)
     : null;
 
   const persistCourse = async (nextDraft: AudioCourse, successMessage: string): Promise<boolean> => {
@@ -189,13 +226,25 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     if (!draft || isBusy) return;
     setUploadingKey(`course-${kind}`);
     try {
-      const uploaded = await uploadProtectedFileApi(file, staffToken);
       const isVideo = kind === 'video';
+      let videoDurationSec: number | null = null;
+      if (isVideo) {
+        videoDurationSec = await readVideoDurationSec(file);
+        if (videoDurationSec !== null && videoDurationSec > MAX_INLINE_VIDEO_DURATION_SEC) {
+          notify(
+            lang === 'ar'
+              ? `مدة الفيديو (${formatClock(videoDurationSec)}) تتجاوز الحد الأقصى 30 دقيقة. استخدم تبويب «رابط تنزيل» لإضافة رابط تحميل الفيديو بدلاً من رفعه.`
+              : `Video duration (${formatClock(videoDurationSec)}) exceeds the 30-minute limit. Use the "Download Link" tab to add a download link for this video instead.`,
+          );
+          return;
+        }
+      }
+      const uploaded = await uploadProtectedFileApi(file, staffToken);
       const hadExistingVideo = isVideo && Boolean(existingVideo);
-      // A course has either an uploaded video or a video link (not both):
-      // adding a video replaces any previous video source.
+      // A course has only one video source: an uploaded video (<=30 min),
+      // a video link, or a download link for longer videos.
       const baseResources = isVideo
-        ? (draft.resources || []).filter((r) => r.kind !== 'video')
+        ? (draft.resources || []).filter((r) => !isVideoSlotKind(r.kind))
         : (draft.resources || []);
       const sameKindCount = baseResources.filter((r) => r.kind === kind).length;
       const suffix = sameKindCount > 0 ? ` ${sameKindCount + 1}` : '';
@@ -208,6 +257,9 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
         fileName: file.name,
         mimeType: uploaded.mimeType,
         sizeBytes: uploaded.size,
+        ...(isVideo && videoDurationSec !== null
+          ? { durationSec: Math.max(1, Math.round(videoDurationSec)) }
+          : {}),
       };
       const nextDraft: AudioCourse = {
         ...draft,
@@ -239,33 +291,39 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     if (!normalized) {
       notify(
         lang === 'ar'
-          ? 'يرجى إدخال رابط فيديو صحيح (يبدأ بـ https:// مثل YouTube أو Google Drive أو رابط MP4 مباشر).'
-          : 'Please enter a valid video URL (https:// YouTube / Google Drive / direct MP4 link).',
+          ? 'يرجى إدخال رابط صحيح (يبدأ بـ https:// مثل YouTube أو Google Drive أو رابط مباشر).'
+          : 'Please enter a valid URL (https:// YouTube / Google Drive / direct link).',
       );
       return;
     }
+    const targetKind: CourseResourceKind = videoMode === 'download' ? 'download' : 'video';
+    const isDownloadLink = targetKind === 'download';
     const hadExistingVideo = Boolean(existingVideo);
     const newResource: CourseResource = {
       id: `res-${crypto.randomUUID().slice(0, 8)}`,
-      kind: 'video',
-      titleAr: videoTitleAr.trim() || defaultResourceTitle('video', 'ar', 'course'),
-      titleEn: videoTitleEn.trim() || defaultResourceTitle('video', 'en', 'course'),
+      kind: targetKind,
+      titleAr: videoTitleAr.trim() || defaultResourceTitle(targetKind, 'ar', 'course'),
+      titleEn: videoTitleEn.trim() || defaultResourceTitle(targetKind, 'en', 'course'),
       url: normalized,
     };
     const nextDraft: AudioCourse = {
       ...draft,
       videoUrl: undefined,
-      resources: [...(draft.resources || []).filter((r) => r.kind !== 'video'), newResource],
+      resources: [...(draft.resources || []).filter((r) => !isVideoSlotKind(r.kind)), newResource],
     };
     const saved = await persistCourse(
       nextDraft,
       lang === 'ar'
-        ? hadExistingVideo
-          ? 'تم استبدال فيديو الدورة بالرابط الجديد وحفظه ونشره.'
-          : 'تمت إضافة رابط فيديو الدورة وحفظه ونشره.'
-        : hadExistingVideo
-          ? 'Course video replaced with the new link and published.'
-          : 'Course video link added, saved, and published.',
+        ? isDownloadLink
+          ? 'تم حفظ رابط تنزيل الفيديو ونشره في صفحة الدورات المسموعة.'
+          : hadExistingVideo
+            ? 'تم استبدال فيديو الدورة بالرابط الجديد وحفظه ونشره.'
+            : 'تمت إضافة رابط فيديو الدورة وحفظه ونشره.'
+        : isDownloadLink
+          ? 'Video download link saved and published.'
+          : hadExistingVideo
+            ? 'Course video replaced with the new link and published.'
+            : 'Course video link added, saved, and published.',
     );
     if (saved) {
       setVideoLinkValue('');
@@ -339,7 +397,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
       );
       return;
     }
-    if (urlKind === 'video') {
+    if (isVideoSlotKind(urlKind)) {
       notify(lang === 'ar' ? 'أضف رابط الفيديو من قسم الفيديو المخصص.' : 'Add video links from the dedicated video section.');
       return;
     }
@@ -382,7 +440,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     const target = (draft.resources || []).find((r) => r.id === resourceId);
     const nextDraft: AudioCourse = {
       ...draft,
-      videoUrl: target?.kind === 'video' ? undefined : draft.videoUrl,
+      videoUrl: target && isVideoSlotKind(target.kind) ? undefined : draft.videoUrl,
       resources: (draft.resources || []).filter((r) => r.id !== resourceId),
     };
     await persistCourse(
@@ -415,8 +473,8 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
             </p>
             <p className="text-slate-300 leading-relaxed">
               {lang === 'ar'
-                ? 'لكل دورة: أضف الفيديو إما برفعه أو برابط، مع إمكانية رفع العروض التقديمية وملفات PDF. ولكل حلقة: ارفع التسجيل الصوتي العربي والإنجليزي. تُحفظ الوسائط وتظهر مباشرة في صفحة الدورات المسموعة.'
-                : 'Per course: add video either by uploading a file or by link, plus optional PowerPoint and PDF uploads. Per episode: upload Arabic and English narration audio. Changes are saved and published immediately to the audio courses page.'}
+                ? 'لكل دورة: أضف الفيديو إما برفعه أو برابط بحد أقصى 30 دقيقة، أو أضف رابط تنزيل إذا كان الفيديو أطول من 30 دقيقة، مع إمكانية رفع العروض التقديمية وملفات PDF. ولكل حلقة: ارفع التسجيل الصوتي العربي والإنجليزي. تُحفظ الوسائط وتظهر مباشرة في صفحة الدورات المسموعة.'
+                : 'Per course: add video by upload or link up to 30 minutes, or add a download link for videos longer than 30 minutes, plus optional PowerPoint and PDF uploads. Per episode: upload Arabic and English narration audio. Changes are saved and published immediately to the audio courses page.'}
             </p>
           </div>
         </div>
@@ -517,18 +575,24 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       </span>
                       <div>
                         <p className="text-xs font-bold text-[#071426]">
-                          {lang === 'ar' ? 'فيديو الدورة (اختر إحدى الطريقتين)' : 'Course Video (choose one method)'}
+                          {lang === 'ar' ? 'فيديو الدورة (اختر إحدى الطرق)' : 'Course Video (choose one option)'}
                         </p>
                         <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                           {lang === 'ar'
-                            ? 'إما رفع ملف فيديو (MP4 / WEBM) أو إضافة رابط فيديو (YouTube / Google Drive / رابط مباشر). الإضافة الجديدة تستبدل الفيديو السابق.'
-                            : 'Either upload a video file (MP4 / WEBM) or add a video link (YouTube / Google Drive / direct MP4). Adding a new one replaces the previous video.'}
+                            ? 'المدة القصوى للفيديو 30 دقيقة: ارفع ملف فيديو (MP4 / WEBM) أو أضف رابط فيديو (YouTube / Google Drive / رابط مباشر). إذا كان الفيديو أطول من 30 دقيقة فاستخدم «رابط تنزيل». الإضافة الجديدة تستبدل الفيديو السابق.'
+                            : 'Maximum video duration is 30 minutes: upload a video file (MP4 / WEBM) or add a video link (YouTube / Google Drive / direct MP4). For videos longer than 30 minutes use "Download Link". Adding a new one replaces the previous video source.'}
                         </p>
                       </div>
                     </div>
                     {existingVideo && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        {lang === 'ar' ? 'فيديو مضاف حالياً' : 'Video attached'}
+                        {existingVideo.kind === 'download'
+                          ? lang === 'ar'
+                            ? 'رابط تنزيل مضاف حالياً'
+                            : 'Download link attached'
+                          : lang === 'ar'
+                            ? 'فيديو مضاف حالياً'
+                            : 'Video attached'}
                       </span>
                     )}
                   </div>
@@ -544,8 +608,20 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 font-semibold text-emerald-900 hover:underline shrink-0"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{lang === 'ar' ? 'فتح الفيديو الحالي' : 'Open current video'}</span>
+                        {existingVideo.kind === 'download' ? (
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>
+                          {existingVideo.kind === 'download'
+                            ? lang === 'ar'
+                              ? 'فتح رابط التنزيل الحالي'
+                              : 'Open current download link'
+                            : lang === 'ar'
+                              ? 'فتح الفيديو الحالي'
+                              : 'Open current video'}
+                        </span>
                       </a>
                     </div>
                   )}
@@ -577,7 +653,19 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       }`}
                     >
                       <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{lang === 'ar' ? 'إضافة رابط فيديو' : 'Add Video Link'}</span>
+                      <span>{lang === 'ar' ? 'إضافة رابط فيديو (حتى 30 دقيقة)' : 'Add Video Link (up to 30 min)'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={videoMode === 'download'}
+                      onClick={() => setVideoMode('download')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                        videoMode === 'download' ? 'bg-[#071426] text-[#D4AF37]' : 'text-slate-600 hover:text-[#071426]'
+                      }`}
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{lang === 'ar' ? 'رابط تنزيل (أطول من 30 دقيقة)' : 'Download Link (over 30 min)'}</span>
                     </button>
                   </div>
 
@@ -594,13 +682,13 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                             ? 'جارٍ رفع الفيديو...'
                             : 'Uploading video...'
                           : lang === 'ar'
-                            ? 'اختر ملف الفيديو (MP4 / WEBM)'
-                            : 'Choose Video File (MP4 / WEBM)'}
+                            ? 'اختر ملف الفيديو (MP4 / WEBM) — حتى 30 دقيقة'
+                            : 'Choose Video File (MP4 / WEBM) — up to 30 minutes'}
                       </span>
                       <span className="text-[10px] text-slate-500">
                         {lang === 'ar'
-                          ? 'حتى 100 ميجابايت — يُرفع ويُنشر تلقائياً'
-                          : 'Up to 100 MB — uploaded and published automatically'}
+                          ? 'حتى 100 ميجابايت — يُرفع ويُنشر تلقائياً. الفيديو الأطول من 30 دقيقة يُرفض تلقائياً.'
+                          : 'Up to 100 MB — uploaded and published automatically. Videos longer than 30 minutes are rejected.'}
                       </span>
                       <input
                         type="file"
@@ -616,24 +704,51 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                     </label>
                   ) : (
                     <form onSubmit={handleAddVideoLink} className="grid sm:grid-cols-12 gap-2">
+                      {videoMode === 'download' && (
+                        <p className="sm:col-span-12 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                          {lang === 'ar'
+                            ? 'الفيديوهات التي تزيد مدتها عن 30 دقيقة لا تُشغَّل داخل الصفحة، بل تظهر للطلاب كزر «تحميل الفيديو». ضع هنا رابط تحميل الفيديو (مثل Google Drive / OneDrive / رابط ملف مباشر).'
+                            : 'Videos longer than 30 minutes are not played inline; students see a "Download Video" button instead. Paste the video download link here (e.g. Google Drive / OneDrive / direct file link).'}
+                        </p>
+                      )}
                       <input
                         dir="ltr"
                         value={videoLinkValue}
                         onChange={(e) => setVideoLinkValue(e.target.value)}
-                        placeholder="https://www.youtube.com/watch?v=... أو https://drive.google.com/file/d/.../view أو رابط MP4"
+                        placeholder={
+                          videoMode === 'download'
+                            ? 'https://drive.google.com/file/d/.../view?usp=sharing أو رابط تحميل مباشر للفيديو'
+                            : 'https://www.youtube.com/watch?v=... أو https://drive.google.com/file/d/.../view أو رابط MP4'
+                        }
                         className="sm:col-span-12 px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
                       />
                       <input
                         dir="rtl"
                         value={videoTitleAr}
                         onChange={(e) => setVideoTitleAr(e.target.value)}
-                        placeholder={lang === 'ar' ? 'عنوان الفيديو بالعربية (اختياري)' : 'Arabic video title (optional)'}
+                        placeholder={
+                          videoMode === 'download'
+                            ? lang === 'ar'
+                              ? 'عنوان رابط التنزيل بالعربية (اختياري)'
+                              : 'Arabic download title (optional)'
+                            : lang === 'ar'
+                              ? 'عنوان الفيديو بالعربية (اختياري)'
+                              : 'Arabic video title (optional)'
+                        }
                         className="sm:col-span-4 px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
                       />
                       <input
                         value={videoTitleEn}
                         onChange={(e) => setVideoTitleEn(e.target.value)}
-                        placeholder={lang === 'ar' ? 'عنوان الفيديو بالإنجليزية (اختياري)' : 'English video title (optional)'}
+                        placeholder={
+                          videoMode === 'download'
+                            ? lang === 'ar'
+                              ? 'عنوان رابط التنزيل بالإنجليزية (اختياري)'
+                              : 'English download title (optional)'
+                            : lang === 'ar'
+                              ? 'عنوان الفيديو بالإنجليزية (اختياري)'
+                              : 'English video title (optional)'
+                        }
                         className="sm:col-span-5 px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
                       />
                       <button
@@ -647,9 +762,13 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                             ? lang === 'ar'
                               ? 'جارٍ الحفظ...'
                               : 'Saving...'
-                            : lang === 'ar'
-                              ? 'حفظ رابط الفيديو'
-                              : 'Save Video Link'}
+                            : videoMode === 'download'
+                              ? lang === 'ar'
+                                ? 'حفظ رابط التنزيل'
+                                : 'Save Download Link'
+                              : lang === 'ar'
+                                ? 'حفظ رابط الفيديو'
+                                : 'Save Video Link'}
                         </span>
                       </button>
                     </form>
