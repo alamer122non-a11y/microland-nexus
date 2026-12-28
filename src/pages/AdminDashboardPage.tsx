@@ -57,6 +57,7 @@ import {
 } from '../components/admin/AdminMessagesAndGovernance';
 import { AdminEsportsManager } from '../components/admin/AdminEsportsManager';
 import { AdminAudioRegistrationsManager } from '../components/admin/AdminAudioRegistrationsManager';
+import { AdminAudioCoursesManager } from '../components/admin/AdminAudioCoursesManager';
 import { AdminOnlineCoursesManager } from '../components/admin/AdminOnlineCoursesManager';
 import type { ContactMessage, EventRegistration } from '../types/nexus';
 
@@ -491,6 +492,7 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
     { id: 'projects', en: 'Projects', ar: 'المشروعات والمبادرات', icon: Briefcase },
     { id: 'domains', en: 'Domains', ar: 'مجالات العمل', icon: Layers },
     { id: 'online_courses', en: 'Online Courses (Meet & Zoom)', ar: 'الدورات الأونلاين (Meet & Zoom)', icon: Video },
+    { id: 'audio_courses', en: 'Audio Courses & Media', ar: 'الدورات المسموعة ووسائطها', icon: Headphones },
     { id: 'audio_registrations', en: 'Audio Registrants', ar: 'المسجلون في الدورات المسموعة', icon: Headphones },
     { id: 'messages', en: 'Visitor Inquiries', ar: 'رسائل الزوار', icon: MessageSquare },
     { id: 'users', en: 'Admin Accounts & Password', ar: 'إدارة حسابات المشرفين', icon: KeyRound },
@@ -708,6 +710,13 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
                 <AdminOnlineCoursesManager
                   courses={workspace.onlineCourses || []}
                   registrations={workspace.onlineCourseRegistrations || []}
+                  onRefresh={loadAdmin}
+                  notify={notify}
+                />
+              )}
+              {section === 'audio_courses' && (
+                <AdminAudioCoursesManager
+                  courses={workspace.audioCourses || []}
                   onRefresh={loadAdmin}
                   notify={notify}
                 />

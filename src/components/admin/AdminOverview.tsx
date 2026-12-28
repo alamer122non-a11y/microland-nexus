@@ -60,6 +60,7 @@ export function AdminOverview({
     { section: 'add_news', labelAr: 'إضافة خبر جديد', labelEn: 'Add New News', icon: Newspaper },
     { section: 'conferences', labelAr: 'إدارة المؤتمرات', labelEn: 'Manage Conferences', icon: CalendarDays },
     { section: 'online_courses', labelAr: 'الدورات الأونلاين (Meet & Zoom)', labelEn: 'Online Courses (Meet & Zoom)', icon: Video },
+    { section: 'audio_courses', labelAr: 'الدورات المسموعة ووسائطها', labelEn: 'Audio Courses & Media', icon: Headphones },
     { section: 'audio_registrations', labelAr: 'المسجلون في الدورات المسموعة', labelEn: 'Audio Course Registrants', icon: Headphones },
     { section: 'leadership', labelAr: 'تحديث القيادة والإنجازات', labelEn: 'Leadership & Achievements', icon: Award },
     { section: 'users', labelAr: 'إدارة المشرفين', labelEn: 'Manage Admin Accounts', icon: Users },

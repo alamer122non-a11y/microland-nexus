@@ -128,6 +128,7 @@ export type AdminSection =
   | 'domains'
   | 'partners'
   | 'messages'
+  | 'audio_courses'
   | 'audio_registrations'
   | 'online_courses'
   | 'users'
@@ -529,6 +530,7 @@ const ALL_ADMIN_SECTIONS: AdminSection[] = [
   'domains',
   'partners',
   'messages',
+  'audio_courses',
   'audio_registrations',
   'online_courses',
   'users',
@@ -551,6 +553,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'partners',
     'sponsors',
     'messages',
+    'audio_courses',
     'audio_registrations',
     'online_courses',
   ],
@@ -560,6 +563,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'event_wizard',
     'events',
     'registrations',
+    'audio_courses',
     'audio_registrations',
     'online_courses',
     'add_news',
@@ -571,6 +575,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'event_wizard',
     'events',
     'registrations',
+    'audio_courses',
     'audio_registrations',
     'online_courses',
     'conferences',
@@ -586,6 +591,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'event_wizard',
     'events',
     'registrations',
+    'audio_courses',
     'audio_registrations',
     'online_courses',
     'add_news',
@@ -617,6 +623,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'event_wizard',
     'events',
     'registrations',
+    'audio_courses',
     'audio_registrations',
     'online_courses',
     'add_news',

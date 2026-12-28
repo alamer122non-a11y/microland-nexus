@@ -17,6 +17,7 @@ import {
   sanitizeMeetingUrl,
   subscriberSchema,
 } from '../utils/nexusLogic';
+import { normalizeUploadMimeType } from '../utils/courseMedia';
 import type {
   AchievementRecord,
   AdminRole,
@@ -1491,7 +1492,7 @@ export async function deleteSupabasePress(id: string): Promise<void> {
 }
 
 export async function saveSupabaseBlob(
-  key: 'site_settings' | 'domains' | 'projects' | 'partners',
+  key: 'site_settings' | 'domains' | 'projects' | 'partners' | 'group_entities' | 'audio_courses',
   value: unknown,
 ): Promise<void> {
   const sb = requireSupabase();
@@ -1883,31 +1884,49 @@ export async function deleteSupabaseStaffUser(uid: string): Promise<void> {
   await writeSupabaseAudit('DELETE_STAFF', 'admin_users', uid, `Revoked staff access for ${uid}`);
 }
 
+export const MAX_STORAGE_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+const STORAGE_MIME_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/ogg': 'ogg',
+  'application/pdf': 'pdf',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
+
 export async function uploadSupabaseStorageFile(
   file: File,
 ): Promise<{ url: string; filename: string; mimeType: string; size: number }> {
   const sb = requireSupabase();
-  const ALLOWED_MIMES = new Set([
-    'image/jpeg',
-    'image/png',
-    'image/webp',
-    'video/mp4',
-    'video/webm',
-    'application/pdf',
-  ]);
-  if (!ALLOWED_MIMES.has(file.type)) {
-    throw new Error('Unsupported file type. Allowed: JPEG, PNG, WEBP, MP4, WEBM, PDF.');
+  const resolvedMime = normalizeUploadMimeType(file.name, file.type);
+  if (!STORAGE_MIME_EXT[resolvedMime]) {
+    throw new Error(
+      'Unsupported file type. Allowed: JPEG, PNG, WEBP, MP4, WEBM, MP3, WAV, M4A, PDF, PPT, PPTX.',
+    );
   }
-  if (file.size > 25 * 1024 * 1024) {
-    throw new Error('File exceeds maximum allowed size of 25 MB.');
+  if (file.size > MAX_STORAGE_UPLOAD_BYTES) {
+    throw new Error('File exceeds maximum allowed size of 100 MB.');
   }
 
-  const rawExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+  const nameExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || '';
+  const rawExt = STORAGE_MIME_EXT[resolvedMime] || nameExt || 'bin';
   const monthPrefix = new Date().toISOString().slice(0, 7);
   const objectPath = `uploads/${monthPrefix}/${crypto.randomUUID()}.${rawExt}`;
 
   const { error: uploadError } = await sb.storage.from(SUPABASE_STORAGE_BUCKET).upload(objectPath, file, {
-    contentType: file.type,
+    contentType: resolvedMime,
+    cacheControl: '31536000',
     upsert: false,
   });
   if (uploadError) throw new Error(uploadError.message);
@@ -1917,11 +1936,11 @@ export async function uploadSupabaseStorageFile(
     throw new Error('Uploaded file public URL could not be resolved.');
   }
 
-  await writeSupabaseAudit('UPLOAD_MEDIA_FILE', 'storage', objectPath, `Uploaded ${file.name} (${file.type})`);
+  await writeSupabaseAudit('UPLOAD_MEDIA_FILE', 'storage', objectPath, `Uploaded ${file.name} (${resolvedMime})`);
   return {
     url: data.publicUrl,
     filename: objectPath,
-    mimeType: file.type,
+    mimeType: resolvedMime,
     size: file.size,
   };
 }

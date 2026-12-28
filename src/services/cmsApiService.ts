@@ -368,7 +368,7 @@ export async function deleteCmsPressApi(id: string, staffToken: string | null): 
 }
 
 export async function saveCmsBlobApi(
-  key: 'site_settings' | 'domains' | 'projects' | 'partners',
+  key: 'site_settings' | 'domains' | 'projects' | 'partners' | 'group_entities' | 'audio_courses',
   value: unknown,
   staffToken: string | null,
 ): Promise<void> {

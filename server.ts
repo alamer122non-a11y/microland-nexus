@@ -114,7 +114,17 @@ const ALLOWED_MIME_EXT: Record<string, string> = {
   'image/webp': '.webp',
   'video/mp4': '.mp4',
   'video/webm': '.webm',
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+  'audio/aac': '.aac',
+  'audio/ogg': '.ogg',
   'application/pdf': '.pdf',
+  'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
 };
 
 const uploadStorage = multer.diskStorage({
@@ -127,10 +137,10 @@ const uploadStorage = multer.diskStorage({
 
 const upload = multer({
   storage: uploadStorage,
-  limits: { fileSize: 15 * 1024 * 1024 },
+  limits: { fileSize: 100 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME_EXT[file.mimetype]) {
-      cb(new Error('Unsupported file format. Allowed: JPEG, PNG, WEBP, MP4, WEBM, PDF.'));
+      cb(new Error('Unsupported file format. Allowed: JPEG, PNG, WEBP, MP4, WEBM, MP3, WAV, M4A, PDF, PPT, PPTX.'));
       return;
     }
     cb(null, true);
@@ -983,14 +993,18 @@ async function startServer() {
     const staff = await resolveAuthenticatedStaff(req);
     if (!staff) return res.status(401).json({ error: 'Unauthorized' });
     const key = req.params.key;
-    const allowedKeys = ['site_settings', 'domains', 'projects', 'partners'];
+    const allowedKeys = ['site_settings', 'domains', 'projects', 'partners', 'group_entities', 'audio_courses'];
     if (!allowedKeys.includes(key)) {
       return res.status(400).json({ error: 'Invalid settings key.' });
     }
     if (key === 'site_settings' && !hasAnyRole(staff, SUPER_ROLES)) {
       return res.status(403).json({ error: 'Only Platform Super Admin can update global site settings.' });
     }
-    if (!hasAnyRole(staff, GROUP_ROLES)) {
+    if (key === 'audio_courses') {
+      if (!hasAnyRole(staff, [...GROUP_ROLES, ...SUPER_ROLES, 'Sudan Esports Manager', 'Conferences & Events Manager'])) {
+        return res.status(403).json({ error: 'Audio courses management permissions required.' });
+      }
+    } else if (!hasAnyRole(staff, GROUP_ROLES)) {
       return res.status(403).json({ error: 'Micro Land Group Manager or Super Admin role required.' });
     }
     setBlobValue(key, req.body, staff);

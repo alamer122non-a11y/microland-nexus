@@ -632,6 +632,19 @@ export interface MicroLandGroupEntity {
   goalsEn?: string[];
 }
 
+export type CourseResourceKind = 'video' | 'slides' | 'pdf' | 'audio' | 'link';
+
+export interface CourseResource {
+  id: string;
+  kind: CourseResourceKind;
+  titleAr: string;
+  titleEn: string;
+  url: string;
+  fileName?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+}
+
 export interface AudioEpisode {
   id: string;
   number: string;
@@ -643,6 +656,18 @@ export interface AudioEpisode {
   summaryAr: string;
   transcriptEn: string;
   transcriptAr: string;
+  /** Shared audio file URL (used for both languages when no language-specific URL is set). */
+  audioUrl?: string;
+  /** Arabic narration audio file URL (MP3/WAV/M4A). */
+  audioUrlAr?: string;
+  /** English narration audio file URL (MP3/WAV/M4A). */
+  audioUrlEn?: string;
+  /** Optional episode-level media (in addition to course-level resources). */
+  videoUrl?: string;
+  slidesUrl?: string;
+  presentationUrl?: string;
+  pdfUrl?: string;
+  resources?: CourseResource[];
 }
 
 export interface AudioCourse {
@@ -660,4 +685,10 @@ export interface AudioCourse {
   entityAr: string;
   totalDurationLabel: string;
   episodes: AudioEpisode[];
+  /** Course-level media shown inside the audio courses studio (videos, PowerPoint/PDF ...). */
+  videoUrl?: string;
+  slidesUrl?: string;
+  presentationUrl?: string;
+  pdfUrl?: string;
+  resources?: CourseResource[];
 }

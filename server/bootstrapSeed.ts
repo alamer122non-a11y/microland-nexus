@@ -3450,43 +3450,49 @@ export const AUDIO_COURSES_CATALOG: AudioCourse[] = [
     "instructorAr": "م. نزار حسن حسين أحمد",
     "entityEn": "MicroLand Organization for Education & Sustainable Digital Learning",
     "entityAr": "منظمة مايكرولاند للتعليم والتعليم الرقمي المستدام",
-    "totalDurationLabel": "28 min · 3 Episodes",
+    "totalDurationLabel": "1 min · 3 Episodes",
     "episodes": [
       {
         "id": "ep-dt-1",
         "number": "01",
         "titleEn": "Foundations of Digital Transformation in Sudan",
         "titleAr": "أسس التحول الرقمي في المؤسسات والوزارات",
-        "durationLabel": "09:15",
-        "durationSec": 555,
+        "durationLabel": "00:32",
+        "durationSec": 32,
         "summaryEn": "Mapping paper processes to structured digital records and setting clear KPIs.",
         "summaryAr": "تحويل الدورات المستندية الورقية إلى أنظمة رقمية موثقة ومؤشرات أداء واضحة.",
         "transcriptEn": "Welcome to Episode 1 of Institutional Digital Transformation. True modernization starts not with software alone, but by mapping every citizen or client workflow, eliminating redundant handoffs, and designing verifiable audit trails.",
-        "transcriptAr": "أهلاً بكم في الحلقة الأولى من مسار التحول الرقمي المؤسسي. لا يبدأ التحول الرقمي بشراء الأنظمة فحسب، بل بإعادة هندسة الإجراءات وتقليل الخطوات الورقية وتصميم سجل رقمي واضح للمساءلة وسرعة الإنجاز."
+        "transcriptAr": "أهلاً بكم في الحلقة الأولى من مسار التحول الرقمي المؤسسي. لا يبدأ التحول الرقمي بشراء الأنظمة فحسب، بل بإعادة هندسة الإجراءات وتقليل الخطوات الورقية وتصميم سجل رقمي واضح للمساءلة وسرعة الإنجاز.",
+        "audioUrlAr": "/media/courses/audio/ep-dt-1-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-dt-1-en.mp3"
       },
       {
         "id": "ep-dt-2",
         "number": "02",
         "titleEn": "Executive Smart Dashboards & Real-Time Reporting",
         "titleAr": "تصميم اللوحات الذكية وتقارير متابعة القرار",
-        "durationLabel": "10:10",
-        "durationSec": 610,
+        "durationLabel": "00:27",
+        "durationSec": 27,
         "summaryEn": "How executive dashboards translate departmental data into daily leadership insights.",
         "summaryAr": "كيف تتحول بيانات الإدارات إلى مؤشرات فورية تساعد صانع القرار على المتابعة اليومية.",
         "transcriptEn": "In this session we examine smart executive dashboards applied in ministry and enterprise training programs, highlighting unified KPI architecture and timely bottleneck detection.",
-        "transcriptAr": "نستعرض في هذا الدرس منهجية بناء اللوحات الذكية للقيادات الإدارية كما طُبقت في برامجنا التدريبية، مع التركيز على توحيد مصادر البيانات واكتشاف اختناقات العمل مبكراً."
+        "transcriptAr": "نستعرض في هذا الدرس منهجية بناء اللوحات الذكية للقيادات الإدارية كما طُبقت في برامجنا التدريبية، مع التركيز على توحيد مصادر البيانات واكتشاف اختناقات العمل مبكراً.",
+        "audioUrlAr": "/media/courses/audio/ep-dt-2-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-dt-2-en.mp3"
       },
       {
         "id": "ep-dt-3",
         "number": "03",
         "titleEn": "Managing Teams Through Digital Adoption",
         "titleAr": "قيادة الفرق البشرية وإدارة التغيير الرقمي",
-        "durationLabel": "08:35",
-        "durationSec": 515,
+        "durationLabel": "00:27",
+        "durationSec": 27,
         "summaryEn": "Equipping teams with structured training and ongoing coaching so digital systems endure.",
         "summaryAr": "بناء قدرات الكوادر وتذليل تحديات الانتقال لضمان استدامة العمل بالأنظمة الحديثة.",
         "transcriptEn": "Technology succeeds when teams trust it. Continuous technical coaching, bilingual documentation, and phased rollouts empower every team member to succeed.",
-        "transcriptAr": "نجاح التقنية يرتبط بثقة الفريق البشري. التدريب العملي المتدرج والأدلة الإرشادية الواضحة هما الضمان الحقيقي لاستدامة أي مشروع تحول رقمي داخل المؤسسة."
+        "transcriptAr": "نجاح التقنية يرتبط بثقة الفريق البشري. التدريب العملي المتدرج والأدلة الإرشادية الواضحة هما الضمان الحقيقي لاستدامة أي مشروع تحول رقمي داخل المؤسسة.",
+        "audioUrlAr": "/media/courses/audio/ep-dt-3-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-dt-3-en.mp3"
       }
     ]
   },
@@ -3503,31 +3509,35 @@ export const AUDIO_COURSES_CATALOG: AudioCourse[] = [
     "instructorAr": "فريق التدريب الهندسي — مايكرولاند",
     "entityEn": "MicroLand Digital Transformation, Drones & AI Investment Co.",
     "entityAr": "شركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي",
-    "totalDurationLabel": "24 min · 2 Episodes",
+    "totalDurationLabel": "1 min · 2 Episodes",
     "episodes": [
       {
         "id": "ep-sec-1",
         "number": "01",
         "titleEn": "Defending Staff Accounts & Preventing Phishing",
         "titleAr": "حماية حسابات الموظفين والتصدي للهندسة الاجتماعية",
-        "durationLabel": "11:40",
-        "durationSec": 700,
+        "durationLabel": "00:29",
+        "durationSec": 29,
         "summaryEn": "Practical rules for strong credentials, device hygiene, and recognizing spoofing attempts.",
         "summaryAr": "قواعد عملية لإدارة كلمات المرور، والتحقق الثنائي، واكتشاف رسائل الانتحال.",
         "transcriptEn": "Over eighty percent of enterprise breaches start with a compromised staff credential or deceptive message. Applying strict least-privilege permissions and verifying external links protect the whole organization.",
-        "transcriptAr": "أكثر من ثمانين بالمائة من الاختراقات تبدأ برسالة تصيد أو حساب ضعيف الحماية. تطبيق مبدأ الصلاحيات الأقل والتحقق من الروابط الخارجية يحمي منظومة المؤسسة بالكامل."
+        "transcriptAr": "أكثر من ثمانين بالمائة من الاختراقات تبدأ برسالة تصيد أو حساب ضعيف الحماية. تطبيق مبدأ الصلاحيات الأقل والتحقق من الروابط الخارجية يحمي منظومة المؤسسة بالكامل.",
+        "audioUrlAr": "/media/courses/audio/ep-sec-1-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-sec-1-en.mp3"
       },
       {
         "id": "ep-sec-2",
         "number": "02",
         "titleEn": "Securing APIs, Backups & Database Access Rules",
         "titleAr": "تأمين قواعد البيانات والنسخ الاحتياطي واستعادة الأنظمة",
-        "durationLabel": "12:20",
-        "durationSec": 740,
+        "durationLabel": "00:28",
+        "durationSec": 28,
         "summaryEn": "Why strict database isolation, encrypted backups, and tested recovery drills safeguard institutional continuity.",
         "summaryAr": "أهمية عزل البيانات الحساسة، وفحص صلاحيات القواعد، وجاهزية النسخ الاحتياطية المشفرة.",
         "transcriptEn": "Every institutional portal must separate public catalog tables from private registrant data and test backup recovery before an incident occurs.",
-        "transcriptAr": "يتطلب كل نظام مؤسسي فصلاً صارماً بين البيانات العامة وبيانات المسجلين، مع تنفيذ اختبارات دورية للنسخ الاحتياطي لضمان عدم توقف الخدمة."
+        "transcriptAr": "يتطلب كل نظام مؤسسي فصلاً صارماً بين البيانات العامة وبيانات المسجلين، مع تنفيذ اختبارات دورية للنسخ الاحتياطي لضمان عدم توقف الخدمة.",
+        "audioUrlAr": "/media/courses/audio/ep-sec-2-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-sec-2-en.mp3"
       }
     ]
   },
@@ -3544,31 +3554,35 @@ export const AUDIO_COURSES_CATALOG: AudioCourse[] = [
     "instructorAr": "لجنة مؤتمر مايكرولاند العلمي",
     "entityEn": "MicroLand Digital Transformation, Drones & AI Investment Co.",
     "entityAr": "شركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي",
-    "totalDurationLabel": "22 min · 2 Episodes",
+    "totalDurationLabel": "1 min · 2 Episodes",
     "episodes": [
       {
         "id": "ep-dr-1",
         "number": "01",
         "titleEn": "Civil Drones in Precision Agriculture & Surveying",
         "titleAr": "تطبيقات الدرون السلمية في الزراعة والمسح الهندسي",
-        "durationLabel": "11:00",
-        "durationSec": 660,
+        "durationLabel": "00:26",
+        "durationSec": 26,
         "summaryEn": "Using multispectral imaging and aerial mapping to optimize crop health and civil infrastructure inspection.",
         "summaryAr": "توظيف التصوير الجوي متعدد الأطياف لرفع كفاءة الزراعة ومتابعة البنية التحتية.",
         "transcriptEn": "Civil UAVs collect high-resolution field data in hours rather than weeks, guiding water conservation and crop protection.",
-        "transcriptAr": "تتيح طائرات الدرون السلمية جمع بيانات دقيقة للحقول والبنية التحتية في ساعات قليلة، مما يقلل الفاقد الزراعي ويدعم التخطيط الهندسي السليم."
+        "transcriptAr": "تتيح طائرات الدرون السلمية جمع بيانات دقيقة للحقول والبنية التحتية في ساعات قليلة، مما يقلل الفاقد الزراعي ويدعم التخطيط الهندسي السليم.",
+        "audioUrlAr": "/media/courses/audio/ep-dr-1-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-dr-1-en.mp3"
       },
       {
         "id": "ep-dr-2",
         "number": "02",
         "titleEn": "Computer Vision & AI Decision Pipelines",
         "titleAr": "دمج الرؤية الحاسوبية والذكاء الاصطناعي في التحليل الميداني",
-        "durationLabel": "11:00",
-        "durationSec": 660,
+        "durationLabel": "00:26",
+        "durationSec": 26,
         "summaryEn": "Pairing aerial imagery with automated anomaly detection and engineering safety controls.",
         "summaryAr": "ربط البيانات الجوية بخوارزميات الذكاء الاصطناعي لاكتشاف الأعطال والمؤشرات مبكراً.",
         "transcriptEn": "When computer vision models process aerial surveys responsibly under human oversight, engineers spot faults far earlier.",
-        "transcriptAr": "عند دمج الصور الجوية مع نماذج الرؤية الحاسوبية تحت إشراف المهندسين المختصين، يمكن رصد الأعطال والتغيرات الميدانية بدقة وسرعة عالية."
+        "transcriptAr": "عند دمج الصور الجوية مع نماذج الرؤية الحاسوبية تحت إشراف المهندسين المختصين، يمكن رصد الأعطال والتغيرات الميدانية بدقة وسرعة عالية.",
+        "audioUrlAr": "/media/courses/audio/ep-dr-2-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-dr-2-en.mp3"
       }
     ]
   },
@@ -3585,43 +3599,49 @@ export const AUDIO_COURSES_CATALOG: AudioCourse[] = [
     "instructorAr": "إدارة أكاديمية ونادي مايكرولاند",
     "entityEn": "MicroLand Academy & Club for Sports and Esports",
     "entityAr": "أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية",
-    "totalDurationLabel": "33 min · 3 Episodes",
+    "totalDurationLabel": "1 min · 3 Episodes",
     "episodes": [
       {
         "id": "ep-sp-1",
         "number": "01",
         "titleEn": "Balancing Physical Conditioning and Esports Performance",
         "titleAr": "التوازن بين اللياقة البدنية والأداء التنافسي الرقمي",
-        "durationLabel": "10:30",
-        "durationSec": 630,
+        "durationLabel": "00:25",
+        "durationSec": 25,
         "summaryEn": "Structured physical training, reaction drills, and recovery schedules for modern competitors.",
         "summaryAr": "برامج اللياقة البدنية والتدريب الذهني لضمان أعلى تركيز واستدامة للاعبين.",
         "transcriptEn": "Top esports athletes train physically like traditional competitors—cardiovascular stamina, posture, and sleep discipline directly sharpen reaction time.",
-        "transcriptAr": "يتطلب التفوق في الرياضات الإلكترونية جاهزية بدنية عالية؛ فالحفاظ على اللياقة والنوم الصحي يرفع سرعة الاستجابة والتركيز الذهني في البطولات."
+        "transcriptAr": "يتطلب التفوق في الرياضات الإلكترونية جاهزية بدنية عالية؛ فالحفاظ على اللياقة والنوم الصحي يرفع سرعة الاستجابة والتركيز الذهني في البطولات.",
+        "audioUrlAr": "/media/courses/audio/ep-sp-1-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-sp-1-en.mp3"
       },
       {
         "id": "ep-sp-2",
         "number": "02",
         "titleEn": "Academy Talent Scouting & Youth Discipline",
         "titleAr": "اكتشاف المواهب وبناء الانضباط في الأكاديميات الرياضية",
-        "durationLabel": "11:15",
-        "durationSec": 675,
+        "durationLabel": "00:26",
+        "durationSec": 26,
         "summaryEn": "Establishing transparent selection metrics, teamwork ethics, and mentorship in academy cohorts.",
         "summaryAr": "معايير اختيار الناشئين وبناء روح الفريق والأخلاق الرياضية تحت شعار نصنع الأبطال.",
         "transcriptEn": "MicroLand Academy nurtures young competitors through mentorship, sportsmanship, and structured progression from grassroots events to national stages.",
-        "transcriptAr": "تعتمد أكاديمية مايكرولاند منهجية واضحة في رعاية المواهب الشابة، توازن بين تطوير المهارة التنافسية والالتزام بالأخلاق الرياضية والعمل الجماعي."
+        "transcriptAr": "تعتمد أكاديمية مايكرولاند منهجية واضحة في رعاية المواهب الشابة، توازن بين تطوير المهارة التنافسية والالتزام بالأخلاق الرياضية والعمل الجماعي.",
+        "audioUrlAr": "/media/courses/audio/ep-sp-2-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-sp-2-en.mp3"
       },
       {
         "id": "ep-sp-3",
         "number": "03",
         "titleEn": "Designing Commercial Tournaments & League Operations",
         "titleAr": "تنظيم البطولات والاستثمار الرياضي والرعايات",
-        "durationLabel": "11:15",
-        "durationSec": 675,
+        "durationLabel": "00:28",
+        "durationSec": 28,
         "summaryEn": "End-to-end tournament rulebooks, bracket logistics, broadcasting, and sponsor value.",
         "summaryAr": "إعداد لوائح البطولات، الجداول التنافسية، البث الرقمي، وحزم الرعاية الاقتصادية.",
         "transcriptEn": "Successful sports and esports festivals combine fair transparent rulebooks with engaging broadcast production and measurable value for institutional sponsors.",
-        "transcriptAr": "تعتمد البطولات الناجحة على لوائح تحكيم شفافة وتنظيم احترافي للجدول الزمني، مع تقديم تجربة جماهيرية وإعلامية تحقق عائداً حقيقياً للرعاة والشركاء."
+        "transcriptAr": "تعتمد البطولات الناجحة على لوائح تحكيم شفافة وتنظيم احترافي للجدول الزمني، مع تقديم تجربة جماهيرية وإعلامية تحقق عائداً حقيقياً للرعاة والشركاء.",
+        "audioUrlAr": "/media/courses/audio/ep-sp-3-ar.mp3",
+        "audioUrlEn": "/media/courses/audio/ep-sp-3-en.mp3"
       }
     ]
   }

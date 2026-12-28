@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Clock,
   Headphones,
@@ -15,13 +16,36 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { submitPublicAudioCourseRegistrationApi } from '../services/cmsApiService';
 import { audioCourseRegistrationSchema, translateDurationLabel } from '../utils/nexusLogic';
-import type { AudioCourse, AudioEpisode } from '../types/nexus';
+import {
+  formatClock,
+  getCourseResourceCounts,
+  getEpisodeAudioSource,
+  getResourceKindLabel,
+} from '../utils/courseMedia';
+import { CourseMediaResources } from '../components/CourseMediaResources';
+import type { AudioCourse, AudioEpisode, Language } from '../types/nexus';
 
-function formatSeconds(sec: number): string {
-  const clamped = Math.max(0, Math.floor(sec));
-  const m = Math.floor(clamped / 60);
-  const s = clamped % 60;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+function CourseMediaBadges({ course, lang }: { course: AudioCourse; lang: Language }) {
+  const counts = getCourseResourceCounts(course);
+  const items = (['video', 'slides', 'pdf'] as const)
+    .filter((kind) => counts[kind] > 0)
+    .map((kind) => ({
+      kind,
+      label: `${getResourceKindLabel(kind, lang)} (${counts[kind]})`,
+    }));
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {items.map((item) => (
+        <span
+          key={item.kind}
+          className="inline-flex items-center rounded-md bg-[#071426]/5 border border-[#071426]/10 px-2 py-0.5 text-[10px] font-semibold text-[#071426]"
+        >
+          {item.label}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 export function AudioCoursesPage() {
@@ -43,8 +67,14 @@ export function AudioCoursesPage() {
   const [selectedEpisodeId, setSelectedEpisodeId] = useState<string>('');
   const [isPlaying, setIsPlaying] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [audioDurationSec, setAudioDurationSec] = useState(0);
   const [playbackRate, setPlaybackRate] = useState<1 | 1.25 | 1.5>(1);
+  const [audioError, setAudioError] = useState(false);
+  const [ttsFallback, setTtsFallback] = useState(false);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const ttsAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   useEffect(() => {
     if (audioCourses.length === 0) return;
@@ -67,6 +97,22 @@ export function AudioCoursesPage() {
     [activeCourse, selectedEpisodeId],
   );
 
+  useEffect(() => {
+    if (!activeCourse) return;
+    if (!selectedEpisodeId || !activeCourse.episodes.some((ep) => ep.id === selectedEpisodeId)) {
+      setSelectedEpisodeId(activeCourse.episodes[0]?.id || '');
+    }
+  }, [activeCourse, selectedEpisodeId]);
+
+  const audioSrc = useMemo(() => getEpisodeAudioSource(activeEpisode, lang), [activeEpisode, lang]);
+
+  const clearTimer = () => {
+    if (timerRef.current) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
   const stopSpeech = () => {
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -77,95 +123,154 @@ export function AudioCoursesPage() {
     }
   };
 
-  const playChime = () => {
+  const startSpeechFallback = (ep: AudioEpisode, rate: number) => {
+    if (!ttsAvailable) return false;
     try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-      gain.gain.setValueAtTime(0.04, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.35);
-      setTimeout(() => {
-        ctx.close().catch(() => null);
-      }, 500);
-    } catch {
-      // Ignore AudioContext block
-    }
-  };
-
-  const speakEpisode = (ep: AudioEpisode, rate: number) => {
-    try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
       window.speechSynthesis.cancel();
-      const text = lang === 'ar'
-        ? `${ep.titleAr}. ${ep.summaryAr}. ${ep.transcriptAr}`
-        : `${ep.titleEn}. ${ep.summaryEn}. ${ep.transcriptEn}`;
+      const text =
+        lang === 'ar'
+          ? `${ep.titleAr}. ${ep.summaryAr}. ${ep.transcriptAr}`
+          : `${ep.titleEn}. ${ep.summaryEn}. ${ep.transcriptEn}`;
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = lang === 'ar' ? 'ar-SA' : 'en-US';
       utter.rate = rate;
-      utter.onend = () => setIsPlaying(false);
+      utter.onend = () => {
+        setIsPlaying(false);
+        clearTimer();
+        setElapsedSec(ep.durationSec);
+      };
+      utter.onerror = () => {
+        setIsPlaying(false);
+        clearTimer();
+      };
       window.speechSynthesis.speak(utter);
+      return true;
     } catch {
-      // Fall back gracefully to visual timeline playback
+      return false;
     }
   };
 
   useEffect(() => {
-    if (!isPlaying || !activeEpisode) {
-      if (timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
+    clearTimer();
+    stopSpeech();
+    setIsPlaying(false);
+    setElapsedSec(0);
+    setAudioDurationSec(activeEpisode?.durationSec || 0);
+    setAudioError(false);
+    setTtsFallback(false);
+    setAudioLoading(Boolean(audioSrc));
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+      el.load();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audioSrc, activeEpisode?.id, lang]);
+
+  useEffect(() => {
+    if (!ttsFallback || !isPlaying || !activeEpisode) {
+      clearTimer();
       return;
     }
 
     timerRef.current = window.setInterval(() => {
       setElapsedSec((prev) => {
+        const limit = Math.max(1, activeEpisode.durationSec);
         const next = prev + playbackRate;
-        if (next >= activeEpisode.durationSec) {
-          setIsPlaying(false);
+        if (next >= limit) {
+          clearTimer();
           stopSpeech();
-          return activeEpisode.durationSec;
+          setIsPlaying(false);
+          return limit;
         }
         return next;
       });
     }, 1000);
 
-    return () => {
-      if (timerRef.current) {
-        window.clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, [isPlaying, playbackRate, activeEpisode]);
+    return clearTimer;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ttsFallback, isPlaying, playbackRate, activeEpisode]);
 
   useEffect(() => {
-    return () => stopSpeech();
+    return () => {
+      clearTimer();
+      stopSpeech();
+      const el = audioRef.current;
+      if (el) el.pause();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const effectiveDuration = audioDurationSec > 0 ? audioDurationSec : activeEpisode?.durationSec || 0;
+
+  const switchToSpeechFallback = (autoStart: boolean) => {
+    if (!activeEpisode) return;
+    setAudioError(true);
+    setTtsFallback(true);
+    setIsPlaying(false);
+    setAudioLoading(false);
+    if (autoStart && ttsAvailable) {
+      setElapsedSec(0);
+      const started = startSpeechFallback(activeEpisode, playbackRate);
+      if (started) setIsPlaying(true);
+    }
+  };
+
+  const handleAudioError = () => {
+    if (!audioSrc) return;
+    // Do not auto-start speech on preload failure; wait for an explicit click.
+    switchToSpeechFallback(false);
+  };
 
   const handleTogglePlay = () => {
     if (!activeEpisode) return;
-    if (isPlaying) {
+    if (ttsFallback) {
+      if (isPlaying) {
+        stopSpeech();
+        clearTimer();
+        setIsPlaying(false);
+      } else if (ttsAvailable) {
+        if (elapsedSec >= Math.max(1, activeEpisode.durationSec) - 0.5) {
+          setElapsedSec(0);
+        }
+        const started = startSpeechFallback(activeEpisode, playbackRate);
+        setIsPlaying(started);
+      }
+      return;
+    }
+    const el = audioRef.current;
+    if (!el) return;
+    if (!el.paused) {
+      el.pause();
       setIsPlaying(false);
-      stopSpeech();
-    } else {
-      playChime();
-      setIsPlaying(true);
-      speakEpisode(activeEpisode, playbackRate);
+      return;
+    }
+    try {
+      el.playbackRate = playbackRate;
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          switchToSpeechFallback(true);
+        });
+      }
+    } catch {
+      switchToSpeechFallback(true);
     }
   };
 
   const handleSelectEpisode = (courseId: string, episodeId: string) => {
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    clearTimer();
     stopSpeech();
     setIsPlaying(false);
     setElapsedSec(0);
+    setAudioError(false);
+    setTtsFallback(false);
     setSelectedCourseId(courseId);
     setSelectedEpisodeId(episodeId);
   };
@@ -175,6 +280,42 @@ export function AudioCoursesPage() {
     const idx = activeCourse.episodes.findIndex((e) => e.id === activeEpisode.id);
     const nextIdx = (idx + dir + activeCourse.episodes.length) % activeCourse.episodes.length;
     handleSelectEpisode(activeCourse.id, activeCourse.episodes[nextIdx].id);
+  };
+
+  const handleRestart = () => {
+    if (ttsFallback) {
+      stopSpeech();
+      clearTimer();
+      setElapsedSec(0);
+      if (isPlaying && activeEpisode) {
+        const started = startSpeechFallback(activeEpisode, playbackRate);
+        setIsPlaying(started);
+      }
+      return;
+    }
+    const el = audioRef.current;
+    if (el) {
+      el.currentTime = 0;
+      setElapsedSec(0);
+    }
+  };
+
+  const handleSeek = (value: number) => {
+    setElapsedSec(value);
+    if (!ttsFallback && audioRef.current) {
+      const max = Number.isFinite(audioRef.current.duration) ? audioRef.current.duration : effectiveDuration;
+      audioRef.current.currentTime = Math.min(Math.max(0, value), Math.max(0, max));
+    }
+  };
+
+  const handleRateChange = (rate: 1 | 1.25 | 1.5) => {
+    setPlaybackRate(rate);
+    if (!ttsFallback && audioRef.current) {
+      audioRef.current.playbackRate = rate;
+    } else if (ttsFallback && isPlaying && activeEpisode) {
+      const started = startSpeechFallback(activeEpisode, rate);
+      setIsPlaying(started);
+    }
   };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
@@ -214,9 +355,10 @@ export function AudioCoursesPage() {
     }
   };
 
-  const progressPct = activeEpisode
-    ? Math.min(100, Math.round((elapsedSec / Math.max(1, activeEpisode.durationSec)) * 100))
-    : 0;
+  const progressPct =
+    activeEpisode && effectiveDuration > 0
+      ? Math.min(100, Math.round((elapsedSec / Math.max(1, effectiveDuration)) * 100))
+      : 0;
 
   return (
     <div className="bg-white text-[#071426] min-h-[80vh]">
@@ -430,6 +572,7 @@ export function AudioCoursesPage() {
                     <p className="text-sm text-slate-600 leading-relaxed">
                       {lang === 'ar' ? course.descriptionAr : course.descriptionEn}
                     </p>
+                    <CourseMediaBadges course={course} lang={lang} />
                     <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                       <span>{lang === 'ar' ? course.entityAr : course.entityEn}</span>
                       <span className="font-medium text-[#071426]">
@@ -485,6 +628,38 @@ export function AudioCoursesPage() {
             {/* Active Audio Player Deck */}
             <div className="lg:col-span-7 space-y-6">
               <div className="rounded-2xl bg-[#071426] text-white border border-[#D4AF37]/30 p-6 sm:p-8 space-y-6">
+                <audio
+                  ref={audioRef}
+                  src={audioSrc || undefined}
+                  preload="metadata"
+                  className="sr-only"
+                  onLoadedMetadata={(e) => {
+                    setAudioLoading(false);
+                    const d = e.currentTarget.duration;
+                    if (Number.isFinite(d) && d > 0) setAudioDurationSec(d);
+                  }}
+                  onDurationChange={(e) => {
+                    const d = e.currentTarget.duration;
+                    if (Number.isFinite(d) && d > 0) setAudioDurationSec(d);
+                  }}
+                  onCanPlay={() => setAudioLoading(false)}
+                  onWaiting={() => setAudioLoading(true)}
+                  onPlaying={() => {
+                    setAudioLoading(false);
+                    setAudioError(false);
+                    setTtsFallback(false);
+                    setIsPlaying(true);
+                  }}
+                  onPlay={() => setIsPlaying(true)}
+                  onPause={() => setIsPlaying(false)}
+                  onEnded={() => {
+                    setIsPlaying(false);
+                    setElapsedSec(effectiveDuration || activeEpisode.durationSec);
+                  }}
+                  onTimeUpdate={(e) => setElapsedSec(e.currentTarget.currentTime)}
+                  onError={handleAudioError}
+                />
+
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300 border-b border-white/10 pb-4">
                   <span className="font-bold text-[#D4AF37]">
                     {activeCourse.code}
@@ -493,7 +668,7 @@ export function AudioCoursesPage() {
                   </span>
                   <span className="font-mono-tabular inline-flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-[#D4AF37]" aria-hidden="true" />
-                    {activeEpisode.durationLabel}
+                    {formatClock(effectiveDuration)}
                   </span>
                 </div>
 
@@ -515,18 +690,37 @@ export function AudioCoursesPage() {
                   <input
                     type="range"
                     min={0}
-                    max={activeEpisode.durationSec}
-                    value={elapsedSec}
+                    max={Math.max(1, effectiveDuration)}
+                    step={0.1}
+                    value={Math.min(elapsedSec, Math.max(1, effectiveDuration))}
                     aria-label={lang === 'ar' ? 'شريط التقدم الصوتي' : 'Audio playback progress'}
-                    onChange={(e) => setElapsedSec(Number(e.target.value))}
+                    onChange={(e) => handleSeek(Number(e.target.value))}
                     className="w-full accent-[#D4AF37] cursor-pointer"
                   />
                   <div className="flex items-center justify-between text-xs font-mono-tabular text-slate-300">
-                    <span>{formatSeconds(elapsedSec)}</span>
+                    <span>{formatClock(elapsedSec)}</span>
                     <span>{progressPct}%</span>
-                    <span>{formatSeconds(activeEpisode.durationSec)}</span>
+                    <span>{formatClock(effectiveDuration)}</span>
                   </div>
                 </div>
+
+                {audioError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-amber-400/10 border border-amber-400/40 p-3 text-xs text-amber-100 flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#F5D061]" aria-hidden="true" />
+                    <span>
+                      {ttsFallback && ttsAvailable
+                        ? lang === 'ar'
+                          ? 'تعذر تشغيل ملف الصوت المرفق. اضغط زر التشغيل لتشغيل القارئ الصوتي البديل للنص.'
+                          : 'The attached audio file could not be loaded. Press Play to use the built-in speech reader instead.'
+                        : lang === 'ar'
+                          ? 'تعذر تشغيل ملف الصوت المرفق حالياً. يرجى المحاولة مرة أخرى أو التحقق من الاتصال.'
+                          : 'The attached audio file could not be played. Please try again or check your connection.'}
+                    </span>
+                  </div>
+                )}
 
                 {/* Playback Controls */}
                 <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
@@ -551,9 +745,17 @@ export function AudioCoursesPage() {
                           ? lang === 'ar'
                             ? 'إيقاف مؤقت'
                             : 'Pause'
-                          : lang === 'ar'
-                            ? 'تشغيل الدرس المسموع'
-                            : 'Play Lesson'}
+                          : audioLoading
+                            ? lang === 'ar'
+                              ? 'جارٍ تحميل الصوت...'
+                              : 'Loading audio...'
+                            : ttsFallback
+                              ? lang === 'ar'
+                                ? 'تشغيل القارئ الصوتي'
+                                : 'Play Speech Reader'
+                              : lang === 'ar'
+                                ? 'تشغيل الدرس المسموع'
+                                : 'Play Lesson'}
                       </span>
                     </button>
 
@@ -568,11 +770,7 @@ export function AudioCoursesPage() {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        stopSpeech();
-                        setIsPlaying(false);
-                        setElapsedSec(0);
-                      }}
+                      onClick={handleRestart}
                       aria-label={lang === 'ar' ? 'إعادة من البداية' : 'Restart episode'}
                       className="p-2.5 rounded-lg border border-white/15 hover:border-[#D4AF37] text-white transition-colors cursor-pointer"
                     >
@@ -587,10 +785,7 @@ export function AudioCoursesPage() {
                       <button
                         key={rate}
                         type="button"
-                        onClick={() => {
-                          setPlaybackRate(rate);
-                          if (isPlaying) speakEpisode(activeEpisode, rate);
-                        }}
+                        onClick={() => handleRateChange(rate)}
                         className={`px-2.5 py-1 text-xs font-mono-tabular font-bold rounded transition-colors cursor-pointer ${
                           playbackRate === rate
                             ? 'bg-[#D4AF37] text-[#071426]'
@@ -603,6 +798,9 @@ export function AudioCoursesPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Uploaded Course Media: Videos, Presentations & PDFs */}
+              <CourseMediaResources course={activeCourse} episode={activeEpisode} lang={lang} />
 
               {/* Transcript / Study Notes */}
               <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-6 space-y-3">
@@ -651,6 +849,7 @@ export function AudioCoursesPage() {
                         <h3 className="text-base font-bold text-[#071426]">
                           {lang === 'ar' ? course.titleAr : course.titleEn}
                         </h3>
+                        <CourseMediaBadges course={course} lang={lang} />
                       </button>
 
                       <div className="space-y-1.5 pt-2 border-t border-slate-100">

@@ -782,3 +782,78 @@ test('Arabic localization helpers translate statuses, categories, dates, duratio
   assert.equal(translateNewsTag('August 2024', 'ar'), 'أغسطس 2024');
 });
 
+
+
+test('course media helpers resolve audio fallbacks and collect uploaded resources', async () => {
+  const media = await import('./courseMedia');
+  assert.equal(
+    media.getEpisodeAudioSource({ id: 'ep-x', number: '01' } as any, 'ar'),
+    '/media/courses/audio/ep-x-ar.mp3',
+  );
+  assert.equal(
+    media.getEpisodeAudioSource({ id: 'ep-x', number: '01', audioUrlAr: 'https://cdn.example/a.mp3' } as any, 'ar'),
+    'https://cdn.example/a.mp3',
+  );
+  assert.equal(
+    media.getEpisodeAudioSource({ id: 'ep-x', number: '01', audioUrlAr: 'https://cdn.example/a.mp3' } as any, 'en'),
+    '/media/courses/audio/ep-x-en.mp3',
+  );
+  assert.equal(
+    media.inferResourceKind('https://example.com/deck.pptx'),
+    'slides',
+  );
+  assert.equal(
+    media.inferResourceKind('https://youtu.be/abc123XYZ'),
+    'video',
+  );
+  assert.equal(
+    media.inferResourceKind('https://example.com/guide.pdf'),
+    'pdf',
+  );
+  assert.equal(
+    media.getVideoEmbedUrl('https://www.youtube.com/watch?v=abc123XYZ'),
+    'https://www.youtube.com/embed/abc123XYZ',
+  );
+  assert.match(
+    media.getOfficeViewerUrl('/media/deck.pptx', 'https://microland-nexus.com') || '',
+    /^https:\/\/view\.officeapps\.live\.com\/op\/embed\.aspx\?src=/,
+  );
+  const course = {
+    id: 'c1',
+    code: 'AUD-01',
+    titleAr: 'x',
+    titleEn: 'x',
+    entityAr: 'x',
+    entityEn: 'x',
+    categoryAr: 'x',
+    categoryEn: 'x',
+    descriptionAr: 'x',
+    descriptionEn: 'x',
+    instructorAr: 'x',
+    instructorEn: 'x',
+    totalDurationLabel: '1 min',
+    videoUrl: '/v.mp4',
+    episodes: [
+      {
+        id: 'ep-1',
+        number: '01',
+        titleAr: 'x',
+        titleEn: 'x',
+        summaryAr: 'x',
+        summaryEn: 'x',
+        durationSec: 30,
+        durationLabel: '00:30',
+        transcriptAr: 'x',
+        transcriptEn: 'x',
+        pdfUrl: '/ep.pdf',
+      },
+    ],
+  } as any;
+  const resources = media.collectCourseResources(course, course.episodes[0]);
+  assert.equal(resources.length, 2);
+  assert.equal(resources[0].kind, 'video');
+  assert.equal(resources[1].scope, 'episode');
+  const counts = media.getCourseResourceCounts(course);
+  assert.equal(counts.video, 1);
+  assert.equal(counts.pdf, 1);
+});

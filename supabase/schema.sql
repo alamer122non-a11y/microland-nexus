@@ -1025,6 +1025,10 @@ CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
       key = 'site_settings'
       AND public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Micro Land Group Manager')
     )
+    OR (
+      key = 'audio_courses'
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Sudan Esports Manager', 'Conferences & Events Manager')
+    )
   )
   WITH CHECK (
     public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Content Manager')
@@ -1039,6 +1043,10 @@ CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
     OR (
       key = 'site_settings'
       AND public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Micro Land Group Manager')
+    )
+    OR (
+      key = 'audio_courses'
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Sudan Esports Manager', 'Conferences & Events Manager')
     )
   );
 
@@ -1232,13 +1240,25 @@ VALUES (
   'microland-media',
   'microland-media',
   TRUE,
-  26214400,
-  ARRAY['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'application/pdf']
+  104857600,
+  ARRAY[
+    'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm',
+    'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg',
+    'application/pdf',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  ]
 )
 ON CONFLICT (id) DO UPDATE
 SET public = TRUE,
-    file_size_limit = 26214400,
-    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'application/pdf'];
+    file_size_limit = 104857600,
+    allowed_mime_types = ARRAY[
+      'image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm',
+      'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg',
+      'application/pdf',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    ];
 
 DROP POLICY IF EXISTS p_storage_public_read ON storage.objects;
 CREATE POLICY p_storage_public_read ON storage.objects
