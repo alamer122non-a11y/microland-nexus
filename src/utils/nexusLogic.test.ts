@@ -877,4 +877,26 @@ test('course media helpers resolve audio fallbacks and collect uploaded resource
   assert.equal(downloadResources.length, 1);
   assert.equal(downloadResources[0].kind, 'download');
   assert.equal(media.getCourseResourceCounts(downloadCourse).download, 1);
+
+  // Each course can hold collections of videos, presentations, and PDFs.
+  const collectionCourse = {
+    ...course,
+    videoUrl: undefined,
+    resources: [
+      { id: 'v1', kind: 'video', titleAr: 'x', titleEn: 'x', url: 'https://youtu.be/a123456' },
+      { id: 'v2', kind: 'video', titleAr: 'x', titleEn: 'x', url: 'https://example.com/v2.mp4', durationSec: 900 },
+      { id: 's1', kind: 'slides', titleAr: 'x', titleEn: 'x', url: 'https://example.com/s1.pptx' },
+      { id: 's2', kind: 'slides', titleAr: 'x', titleEn: 'x', url: 'https://example.com/s2.pptx' },
+      { id: 'p1', kind: 'pdf', titleAr: 'x', titleEn: 'x', url: 'https://example.com/p1.pdf' },
+      { id: 'p2', kind: 'pdf', titleAr: 'x', titleEn: 'x', url: 'https://example.com/p2.pdf' },
+    ],
+    episodes: [],
+  };
+  const collectionResources = media.collectCourseResources(collectionCourse, null);
+  assert.equal(collectionResources.length, 6);
+  assert.equal(collectionResources.find((r) => r.id === 'v2')?.durationSec, 900);
+  const collectionCounts = media.getCourseResourceCounts(collectionCourse);
+  assert.equal(collectionCounts.video, 2);
+  assert.equal(collectionCounts.slides, 2);
+  assert.equal(collectionCounts.pdf, 2);
 });

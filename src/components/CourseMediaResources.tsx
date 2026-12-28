@@ -249,43 +249,61 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
         </span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {resources.map((r) => {
-          const selected = r.id === active.id;
-          const title = lang === 'ar' ? r.titleAr : r.titleEn;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setActiveId(r.id)}
-              className={`text-start rounded-xl border p-3 flex items-center gap-3 transition-colors cursor-pointer ${
-                selected
-                  ? 'border-[#D4AF37] bg-[#071426] text-white'
-                  : 'border-slate-200 bg-[#F8FAFC] text-[#071426] hover:border-[#D4AF37]/70'
-              }`}
-            >
-              <span
-                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                  selected ? 'bg-[#D4AF37] text-[#071426]' : 'bg-white text-[#8A6A10] border border-slate-200'
-                }`}
-              >
-                <KindIcon kind={r.kind} className="w-4 h-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-bold truncate">{title}</span>
-                <span className={`block text-[11px] mt-0.5 truncate ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
-                  {getResourceKindLabel(r.kind, lang)}
-                  {r.scope === 'episode'
-                    ? ` · ${lang === 'ar' ? 'مرفق بالحلقة' : 'Episode attachment'}`
-                    : ''}
-                  {r.durationSec ? ` · ${formatClock(r.durationSec)}` : ''}
-                  {r.sizeBytes ? ` · ${formatFileSize(r.sizeBytes)}` : ''}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {([
+        { key: 'videos', labelAr: 'الفيديوهات', labelEn: 'Videos', kinds: ['video', 'download'] },
+        { key: 'slides', labelAr: 'العروض التقديمية (PowerPoint)', labelEn: 'PowerPoint Presentations', kinds: ['slides'] },
+        { key: 'pdf', labelAr: 'ملفات PDF', labelEn: 'PDF Files', kinds: ['pdf'] },
+        { key: 'other', labelAr: 'روابط أخرى', labelEn: 'Other Links', kinds: ['audio', 'link'] },
+      ] as Array<{ key: string; labelAr: string; labelEn: string; kinds: CourseResourceKind[] }>).map((group) => {
+        const items = resources.filter((r) => group.kinds.includes(r.kind));
+        if (items.length === 0) return null;
+        return (
+          <div key={group.key} className="space-y-2">
+            <h4 className="text-[11px] font-bold text-[#8A6A10] flex items-center gap-1.5">
+              <KindIcon kind={group.kinds[0]} className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? group.labelAr : group.labelEn}</span>
+              <span className="font-mono-tabular text-slate-500">({items.length})</span>
+            </h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {items.map((r) => {
+                const selected = r.id === active.id;
+                const title = lang === 'ar' ? r.titleAr : r.titleEn;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setActiveId(r.id)}
+                    className={`text-start rounded-xl border p-3 flex items-center gap-3 transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#D4AF37] bg-[#071426] text-white'
+                        : 'border-slate-200 bg-[#F8FAFC] text-[#071426] hover:border-[#D4AF37]/70'
+                    }`}
+                  >
+                    <span
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        selected ? 'bg-[#D4AF37] text-[#071426]' : 'bg-white text-[#8A6A10] border border-slate-200'
+                      }`}
+                    >
+                      <KindIcon kind={r.kind} className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-bold truncate">{title}</span>
+                      <span className={`block text-[11px] mt-0.5 truncate ${selected ? 'text-slate-300' : 'text-slate-500'}`}>
+                        {getResourceKindLabel(r.kind, lang)}
+                        {r.scope === 'episode'
+                          ? ` · ${lang === 'ar' ? 'مرفق بالحلقة' : 'Episode attachment'}`
+                          : ''}
+                        {r.durationSec ? ` · ${formatClock(r.durationSec)}` : ''}
+                        {r.sizeBytes ? ` · ${formatFileSize(r.sizeBytes)}` : ''}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
 
       <div className="space-y-3">
         {renderPreview()}

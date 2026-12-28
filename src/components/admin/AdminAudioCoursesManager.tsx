@@ -145,6 +145,11 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   const [draft, setDraft] = useState<AudioCourse | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{
+    kind: 'video' | 'slides' | 'pdf';
+    current: number;
+    total: number;
+  } | null>(null);
   const [videoMode, setVideoMode] = useState<'upload' | 'link' | 'download'>('upload');
   const [videoLinkValue, setVideoLinkValue] = useState('');
   const [videoTitleAr, setVideoTitleAr] = useState('');
@@ -174,10 +179,6 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
 
   const isBusy = saving || Boolean(uploadingKey);
   const resourceCounts = draft ? getCourseResourceCounts(draft) : null;
-  const existingVideo = draft
-    ? (draft.resources || []).find((r) => isVideoSlotKind(r.kind)) ||
-      (draft.videoUrl ? { url: draft.videoUrl, fileName: '', kind: 'video' as CourseResourceKind } : null)
-    : null;
 
   const persistCourse = async (nextDraft: AudioCourse, successMessage: string): Promise<boolean> => {
     setSaving(true);
@@ -188,7 +189,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
         : [...courses, nextDraft];
       await saveCmsBlobApi('audio_courses', nextCourses, staffToken);
       await onRefresh();
-      notify(successMessage);
+      if (successMessage) notify(successMessage);
       return true;
     } catch (err) {
       notify(err instanceof Error ? err.message : lang === 'ar' ? 'تعذر حفظ التغييرات.' : 'Unable to save changes.');
@@ -222,64 +223,92 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     if (!saved) setDraft(cloneCourse(selectedFromProps || draft));
   };
 
-  const handleCourseUpload = async (file: File, kind: 'video' | 'slides' | 'pdf') => {
-    if (!draft || isBusy) return;
+  const handleCourseUploads = async (files: File[], kind: 'video' | 'slides' | 'pdf') => {
+    if (!draft || isBusy || files.length === 0) return;
+    const currentDraft = draft;
+    const isVideo = kind === 'video';
+    const kindLabelAr = isVideo ? 'مقاطع فيديو' : kind === 'slides' ? 'عروض تقديمية' : 'ملفات PDF';
+    const kindLabelEn = isVideo ? 'video' : kind === 'slides' ? 'presentation' : 'PDF';
     setUploadingKey(`course-${kind}`);
+    const created: CourseResource[] = [];
+    const rejectedLongVideos: string[] = [];
+    const failed: string[] = [];
     try {
-      const isVideo = kind === 'video';
-      let videoDurationSec: number | null = null;
-      if (isVideo) {
-        videoDurationSec = await readVideoDurationSec(file);
-        if (videoDurationSec !== null && videoDurationSec > MAX_INLINE_VIDEO_DURATION_SEC) {
-          notify(
-            lang === 'ar'
-              ? `مدة الفيديو (${formatClock(videoDurationSec)}) تتجاوز الحد الأقصى 30 دقيقة. استخدم تبويب «رابط تنزيل» لإضافة رابط تحميل الفيديو بدلاً من رفعه.`
-              : `Video duration (${formatClock(videoDurationSec)}) exceeds the 30-minute limit. Use the "Download Link" tab to add a download link for this video instead.`,
-          );
-          return;
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        setUploadProgress({ kind, current: i + 1, total: files.length });
+        try {
+          let videoDurationSec: number | null = null;
+          if (isVideo) {
+            videoDurationSec = await readVideoDurationSec(file);
+            if (videoDurationSec !== null && videoDurationSec > MAX_INLINE_VIDEO_DURATION_SEC) {
+              rejectedLongVideos.push(`${file.name} (${formatClock(videoDurationSec)})`);
+              continue;
+            }
+          }
+          const uploaded = await uploadProtectedFileApi(file, staffToken);
+          created.push({
+            id: `res-${crypto.randomUUID().slice(0, 8)}`,
+            kind,
+            titleAr: '',
+            titleEn: '',
+            url: uploaded.url,
+            fileName: file.name,
+            mimeType: uploaded.mimeType,
+            sizeBytes: uploaded.size,
+            ...(isVideo && videoDurationSec !== null
+              ? { durationSec: Math.max(1, Math.round(videoDurationSec)) }
+              : {}),
+          });
+        } catch {
+          failed.push(file.name);
         }
       }
-      const uploaded = await uploadProtectedFileApi(file, staffToken);
-      const hadExistingVideo = isVideo && Boolean(existingVideo);
-      // A course has only one video source: an uploaded video (<=30 min),
-      // a video link, or a download link for longer videos.
-      const baseResources = isVideo
-        ? (draft.resources || []).filter((r) => !isVideoSlotKind(r.kind))
-        : (draft.resources || []);
-      const sameKindCount = baseResources.filter((r) => r.kind === kind).length;
-      const suffix = sameKindCount > 0 ? ` ${sameKindCount + 1}` : '';
-      const newResource: CourseResource = {
-        id: `res-${crypto.randomUUID().slice(0, 8)}`,
-        kind,
-        titleAr: `${defaultResourceTitle(kind, 'ar', 'course')}${suffix}`,
-        titleEn: `${defaultResourceTitle(kind, 'en', 'course')}${suffix}`,
-        url: uploaded.url,
-        fileName: file.name,
-        mimeType: uploaded.mimeType,
-        sizeBytes: uploaded.size,
-        ...(isVideo && videoDurationSec !== null
-          ? { durationSec: Math.max(1, Math.round(videoDurationSec)) }
-          : {}),
-      };
-      const nextDraft: AudioCourse = {
-        ...draft,
-        videoUrl: isVideo ? undefined : draft.videoUrl,
-        resources: [...baseResources, newResource],
-      };
-      await persistCourse(
-        nextDraft,
-        lang === 'ar'
-          ? isVideo && hadExistingVideo
-            ? 'تم استبدال فيديو الدورة بالفيديو المرفوع وحفظه ونشره.'
-            : `تم رفع ${getResourceKindLabel(kind, 'ar')} وحفظه ونشره في صفحة الدورات المسموعة.`
-          : isVideo && hadExistingVideo
-            ? 'Course video replaced with the uploaded file and published.'
-            : `${getResourceKindLabel(kind, 'en')} uploaded, saved, and published to the audio courses page.`,
-      );
-    } catch (err) {
-      notify(err instanceof Error ? err.message : lang === 'ar' ? 'تعذر رفع الملف.' : 'Upload failed.');
-      setDraft(cloneCourse(draft));
+
+      const parts: string[] = [];
+      if (created.length > 0) {
+        const existingCount = (currentDraft.resources || []).filter((r) => r.kind === kind).length;
+        const numbered = created.map((resource, index) => {
+          const seq = existingCount + index + 1;
+          const suffix = seq > 1 ? ` ${seq}` : '';
+          return {
+            ...resource,
+            titleAr: `${defaultResourceTitle(kind, 'ar', 'course')}${suffix}`,
+            titleEn: `${defaultResourceTitle(kind, 'en', 'course')}${suffix}`,
+          };
+        });
+        const nextDraft: AudioCourse = {
+          ...currentDraft,
+          resources: [...(currentDraft.resources || []), ...numbered],
+        };
+        const saved = await persistCourse(nextDraft, '');
+        if (!saved) {
+          setDraft(cloneCourse(currentDraft));
+        } else {
+          parts.push(
+            lang === 'ar'
+              ? `تم رفع ${numbered.length} من ${kindLabelAr} وحفظها ونشرها في صفحة الدورات المسموعة.`
+              : `${numbered.length} ${kindLabelEn} item(s) uploaded, saved, and published to the audio courses page.`,
+          );
+        }
+      }
+      if (rejectedLongVideos.length > 0) {
+        parts.push(
+          lang === 'ar'
+            ? `تم تجاهل الفيديوهات الأطول من 30 دقيقة: ${rejectedLongVideos.join('، ')} — استخدم تبويب «رابط تنزيل» لها.`
+            : `Videos longer than 30 minutes were skipped: ${rejectedLongVideos.join(', ')} — use the "Download Link" tab for them.`,
+        );
+      }
+      if (failed.length > 0) {
+        parts.push(
+          lang === 'ar'
+            ? `تعذر رفع: ${failed.join('، ')}`
+            : `Failed to upload: ${failed.join(', ')}`,
+        );
+      }
+      if (parts.length > 0) notify(parts.join(' '));
     } finally {
+      setUploadProgress(null);
       setUploadingKey(null);
     }
   };
@@ -298,37 +327,32 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     }
     const targetKind: CourseResourceKind = videoMode === 'download' ? 'download' : 'video';
     const isDownloadLink = targetKind === 'download';
-    const hadExistingVideo = Boolean(existingVideo);
+    const sameKindCount = (draft.resources || []).filter((r) => r.kind === targetKind).length;
+    const seq = sameKindCount + 1;
+    const suffix = seq > 1 ? ` ${seq}` : '';
     const newResource: CourseResource = {
       id: `res-${crypto.randomUUID().slice(0, 8)}`,
       kind: targetKind,
-      titleAr: videoTitleAr.trim() || defaultResourceTitle(targetKind, 'ar', 'course'),
-      titleEn: videoTitleEn.trim() || defaultResourceTitle(targetKind, 'en', 'course'),
+      titleAr: videoTitleAr.trim() || `${defaultResourceTitle(targetKind, 'ar', 'course')}${suffix}`,
+      titleEn: videoTitleEn.trim() || `${defaultResourceTitle(targetKind, 'en', 'course')}${suffix}`,
       url: normalized,
     };
-    const nextDraft: AudioCourse = {
-      ...draft,
-      videoUrl: undefined,
-      resources: [...(draft.resources || []).filter((r) => !isVideoSlotKind(r.kind)), newResource],
-    };
     const saved = await persistCourse(
-      nextDraft,
+      { ...draft, resources: [...(draft.resources || []), newResource] },
       lang === 'ar'
         ? isDownloadLink
-          ? 'تم حفظ رابط تنزيل الفيديو ونشره في صفحة الدورات المسموعة.'
-          : hadExistingVideo
-            ? 'تم استبدال فيديو الدورة بالرابط الجديد وحفظه ونشره.'
-            : 'تمت إضافة رابط فيديو الدورة وحفظه ونشره.'
+          ? 'تمت إضافة رابط تنزيل الفيديو وحفظه ونشره في صفحة الدورات المسموعة.'
+          : 'تمت إضافة رابط الفيديو وحفظه ونشره في صفحة الدورات المسموعة.'
         : isDownloadLink
-          ? 'Video download link saved and published.'
-          : hadExistingVideo
-            ? 'Course video replaced with the new link and published.'
-            : 'Course video link added, saved, and published.',
+          ? 'Video download link added, saved, and published.'
+          : 'Video link added, saved, and published.',
     );
     if (saved) {
       setVideoLinkValue('');
       setVideoTitleAr('');
       setVideoTitleEn('');
+    } else {
+      setDraft(cloneCourse(draft));
     }
   };
 
@@ -440,7 +464,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     const target = (draft.resources || []).find((r) => r.id === resourceId);
     const nextDraft: AudioCourse = {
       ...draft,
-      videoUrl: target && isVideoSlotKind(target.kind) ? undefined : draft.videoUrl,
+      videoUrl: target && draft.videoUrl === target.url ? undefined : draft.videoUrl,
       resources: (draft.resources || []).filter((r) => r.id !== resourceId),
     };
     await persistCourse(
@@ -448,6 +472,88 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
       lang === 'ar' ? 'تم حذف المرفق من الدورة.' : 'Attachment removed from the course.',
     );
   };
+
+  const renderResourceCard = (resource: CourseResource) => (
+    <div
+      key={resource.id}
+      className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 space-y-2"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-[#8A6A10] flex items-center justify-center shrink-0">
+            <ResourceKindIcon kind={resource.kind} className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-[#071426]">
+              {getResourceKindLabel(resource.kind, lang)}
+              {resource.fileName ? (
+                <span className="font-normal text-slate-500"> · {resource.fileName}</span>
+              ) : null}
+            </p>
+            <p className="text-[10px] text-slate-500">
+              {[
+                resource.durationSec ? formatClock(resource.durationSec) : '',
+                formatFileSize(resource.sizeBytes),
+                resource.mimeType || '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <a
+            href={resource.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-[#071426] hover:border-[#D4AF37]"
+          >
+            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{lang === 'ar' ? 'فتح' : 'Open'}</span>
+          </a>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void handleDeleteResource(resource.id)}
+            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+            aria-label={lang === 'ar' ? 'حذف المرفق' : 'Delete attachment'}
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      <div className="grid sm:grid-cols-3 gap-2">
+        <input
+          dir="rtl"
+          value={resource.titleAr}
+          onChange={(e) => updateResource(resource.id, { titleAr: e.target.value })}
+          placeholder={lang === 'ar' ? 'عنوان المرفق بالعربية' : 'Arabic title'}
+          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+        />
+        <input
+          value={resource.titleEn}
+          onChange={(e) => updateResource(resource.id, { titleEn: e.target.value })}
+          placeholder={lang === 'ar' ? 'العنوان بالإنجليزية' : 'English title'}
+          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
+        />
+        <p className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-500 truncate" dir="ltr" title={resource.url}>
+          {resource.url}
+        </p>
+      </div>
+    </div>
+  );
+
+  const resourceGroups: Array<{
+    key: string;
+    labelAr: string;
+    labelEn: string;
+    kinds: CourseResourceKind[];
+  }> = [
+    { key: 'videos', labelAr: 'الفيديوهات وروابط التنزيل', labelEn: 'Videos & Download Links', kinds: ['video', 'download'] },
+    { key: 'slides', labelAr: 'العروض التقديمية (PowerPoint)', labelEn: 'PowerPoint Presentations', kinds: ['slides'] },
+    { key: 'pdf', labelAr: 'ملفات PDF', labelEn: 'PDF Files', kinds: ['pdf'] },
+    { key: 'other', labelAr: 'روابط أخرى', labelEn: 'Other Links', kinds: ['audio', 'link'] },
+  ];
 
   if (courses.length === 0) {
     return (
@@ -473,8 +579,8 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
             </p>
             <p className="text-slate-300 leading-relaxed">
               {lang === 'ar'
-                ? 'لكل دورة: أضف الفيديو إما برفعه أو برابط بحد أقصى 30 دقيقة، أو أضف رابط تنزيل إذا كان الفيديو أطول من 30 دقيقة، مع إمكانية رفع العروض التقديمية وملفات PDF. ولكل حلقة: ارفع التسجيل الصوتي العربي والإنجليزي. تُحفظ الوسائط وتظهر مباشرة في صفحة الدورات المسموعة.'
-                : 'Per course: add video by upload or link up to 30 minutes, or add a download link for videos longer than 30 minutes, plus optional PowerPoint and PDF uploads. Per episode: upload Arabic and English narration audio. Changes are saved and published immediately to the audio courses page.'}
+                ? 'لكل دورة: مجموعة من الفيديوهات (رفع عدة ملفات معاً أو روابط فيديو، وكل فيديو حتى 30 دقيقة، أو روابط تنزيل للفيديوهات الأطول)، ومجموعة من عروض PowerPoint، ومجموعة من ملفات PDF — يمكن اختيار عدة ملفات في مرة واحدة. ولكل حلقة: ارفع التسجيل الصوتي العربي والإنجليزي. تُحفظ الوسائط وتظهر مباشرة في صفحة الدورات المسموعة.'
+                : 'Per course: a collection of videos (upload multiple files at once or add video links, each up to 30 minutes, or download links for longer videos), plus a collection of PowerPoint presentations and a collection of PDFs — you can select multiple files at once. Per episode: upload Arabic and English narration audio. Changes are saved and published immediately to the audio courses page.'}
             </p>
           </div>
         </div>
@@ -493,7 +599,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
             {courses.map((course) => {
               const active = course.id === (draft?.id || selectedFromProps?.id);
               const counts = getCourseResourceCounts(course);
-              const mediaTotal = counts.video + counts.slides + counts.pdf;
+              const mediaTotal = counts.video + counts.download + counts.slides + counts.pdf;
               return (
                 <button
                   key={course.id}
@@ -542,8 +648,8 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   <div>
                     <h3 className="text-sm font-bold text-[#071426]">
                       {lang === 'ar'
-                        ? 'وسائط الدورة: فيديو، عرض تقديمي (PowerPoint)، وملف PDF'
-                        : 'Course Media: Video, Presentation (PowerPoint) & PDF'}
+                        ? 'وسائط الدورة: مجموعة فيديوهات، مجموعة عروض PowerPoint، ومجموعة ملفات PDF'
+                        : 'Course Media: Video Collection, PowerPoint Collection & PDF Collection'}
                     </h3>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                       {lang === 'ar'
@@ -566,7 +672,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   )}
                 </div>
 
-                {/* Course video: either upload a video file OR add a video link */}
+                {/* Course video collection: upload multiple videos at once, or add video links */}
                 <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5">
@@ -575,61 +681,30 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       </span>
                       <div>
                         <p className="text-xs font-bold text-[#071426]">
-                          {lang === 'ar' ? 'فيديو الدورة (اختر إحدى الطرق)' : 'Course Video (choose one option)'}
+                          {lang === 'ar'
+                            ? 'مجموعة فيديوهات الدورة (يمكن إضافة أكثر من فيديو)'
+                            : 'Course Video Collection (add multiple videos)'}
                         </p>
                         <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
                           {lang === 'ar'
-                            ? 'المدة القصوى للفيديو 30 دقيقة: ارفع ملف فيديو (MP4 / WEBM) أو أضف رابط فيديو (YouTube / Google Drive / رابط مباشر). إذا كان الفيديو أطول من 30 دقيقة فاستخدم «رابط تنزيل». الإضافة الجديدة تستبدل الفيديو السابق.'
-                            : 'Maximum video duration is 30 minutes: upload a video file (MP4 / WEBM) or add a video link (YouTube / Google Drive / direct MP4). For videos longer than 30 minutes use "Download Link". Adding a new one replaces the previous video source.'}
+                            ? 'لكل دورة مجموعة فيديوهات: ارفع عدة ملفات فيديو (MP4 / WEBM) مرة واحدة، أو أضف روابط فيديو (YouTube / Google Drive / رابط مباشر). كل فيديو حتى 30 دقيقة، وللفيديوهات الأطول استخدم «رابط تنزيل». تُضاف الفيديوهات الجديدة إلى المجموعة ولا تستبدل السابقة.'
+                            : 'Each course has a video collection: upload several video files (MP4 / WEBM) at once, or add video links (YouTube / Google Drive / direct MP4). Each video is up to 30 minutes; for longer videos use "Download Link". New videos are added to the collection without replacing previous ones.'}
                         </p>
                       </div>
                     </div>
-                    {existingVideo && (
+                    {(resourceCounts?.video || 0) + (resourceCounts?.download || 0) > 0 && (
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                        {existingVideo.kind === 'download'
-                          ? lang === 'ar'
-                            ? 'رابط تنزيل مضاف حالياً'
-                            : 'Download link attached'
-                          : lang === 'ar'
-                            ? 'فيديو مضاف حالياً'
-                            : 'Video attached'}
+                        {lang === 'ar'
+                          ? `الفيديوهات: ${(resourceCounts?.video || 0) + (resourceCounts?.download || 0)}`
+                          : `Videos: ${(resourceCounts?.video || 0) + (resourceCounts?.download || 0)}`}
                       </span>
                     )}
                   </div>
 
-                  {existingVideo && (
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800 flex flex-wrap items-center justify-between gap-2">
-                      <span className="truncate min-w-0" dir="ltr" title={existingVideo.url}>
-                        {existingVideo.fileName ? `${existingVideo.fileName} — ${existingVideo.url}` : existingVideo.url}
-                      </span>
-                      <a
-                        href={existingVideo.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold text-emerald-900 hover:underline shrink-0"
-                      >
-                        {existingVideo.kind === 'download' ? (
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : (
-                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                        <span>
-                          {existingVideo.kind === 'download'
-                            ? lang === 'ar'
-                              ? 'فتح رابط التنزيل الحالي'
-                              : 'Open current download link'
-                            : lang === 'ar'
-                              ? 'فتح الفيديو الحالي'
-                              : 'Open current video'}
-                        </span>
-                      </a>
-                    </div>
-                  )}
-
                   <div
                     role="tablist"
                     aria-label={lang === 'ar' ? 'طريقة إضافة الفيديو' : 'Video source'}
-                    className="inline-flex rounded-lg bg-white border border-slate-200 p-1 gap-1"
+                    className="inline-flex flex-wrap rounded-lg bg-white border border-slate-200 p-1 gap-1"
                   >
                     <button
                       type="button"
@@ -641,7 +716,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       }`}
                     >
                       <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{lang === 'ar' ? 'رفع ملف فيديو' : 'Upload Video File'}</span>
+                      <span>{lang === 'ar' ? 'رفع ملفات فيديو (متعدد)' : 'Upload Video Files (multiple)'}</span>
                     </button>
                     <button
                       type="button"
@@ -679,26 +754,27 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       <span className="text-xs font-bold text-[#071426]">
                         {uploadingKey === 'course-video'
                           ? lang === 'ar'
-                            ? 'جارٍ رفع الفيديو...'
-                            : 'Uploading video...'
+                            ? `جارٍ رفع الفيديوهات${uploadProgress ? ` (${uploadProgress.current} من ${uploadProgress.total})` : ''}...`
+                            : `Uploading videos${uploadProgress ? ` (${uploadProgress.current} of ${uploadProgress.total})` : ''}...`
                           : lang === 'ar'
-                            ? 'اختر ملف الفيديو (MP4 / WEBM) — حتى 30 دقيقة'
-                            : 'Choose Video File (MP4 / WEBM) — up to 30 minutes'}
+                            ? 'اختر ملف فيديو أو أكثر (MP4 / WEBM) — حتى 30 دقيقة لكل فيديو'
+                            : 'Choose one or more video files (MP4 / WEBM) — up to 30 minutes each'}
                       </span>
                       <span className="text-[10px] text-slate-500">
                         {lang === 'ar'
-                          ? 'حتى 100 ميجابايت — يُرفع ويُنشر تلقائياً. الفيديو الأطول من 30 دقيقة يُرفض تلقائياً.'
-                          : 'Up to 100 MB — uploaded and published automatically. Videos longer than 30 minutes are rejected.'}
+                          ? 'يمكنك تحديد عدة ملفات معاً (Ctrl / Shift) — حتى 100 ميجابايت لكل ملف. الفيديوهات الأطول من 30 دقيقة تُتجاهل تلقائياً.'
+                          : 'You can select multiple files at once (Ctrl / Shift) — up to 100 MB each. Videos longer than 30 minutes are skipped automatically.'}
                       </span>
                       <input
                         type="file"
                         accept={ACCEPT_BY_KIND.video}
+                        multiple
                         className="hidden"
                         disabled={isBusy}
                         onChange={(e) => {
-                          const f = e.target.files?.[0];
+                          const list = Array.from(e.target.files || []);
                           e.target.value = '';
-                          if (f) void handleCourseUpload(f, 'video');
+                          if (list.length > 0) void handleCourseUploads(list, 'video');
                         }}
                       />
                     </label>
@@ -707,8 +783,8 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       {videoMode === 'download' && (
                         <p className="sm:col-span-12 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
                           {lang === 'ar'
-                            ? 'الفيديوهات التي تزيد مدتها عن 30 دقيقة لا تُشغَّل داخل الصفحة، بل تظهر للطلاب كزر «تحميل الفيديو». ضع هنا رابط تحميل الفيديو (مثل Google Drive / OneDrive / رابط ملف مباشر).'
-                            : 'Videos longer than 30 minutes are not played inline; students see a "Download Video" button instead. Paste the video download link here (e.g. Google Drive / OneDrive / direct file link).'}
+                            ? 'الفيديوهات التي تزيد مدتها عن 30 دقيقة لا تُشغَّل داخل الصفحة، بل تظهر للطلاب كزر «تحميل الفيديو». ضع هنا رابط تحميل الفيديو (مثل Google Drive / OneDrive / رابط ملف مباشر) — يمكنك إضافة أكثر من رابط تنزيل.'
+                            : 'Videos longer than 30 minutes are not played inline; students see a "Download Video" button instead. Paste the video download link here (e.g. Google Drive / OneDrive / direct file link) — you can add more than one download link.'}
                         </p>
                       )}
                       <input
@@ -764,18 +840,18 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                               : 'Saving...'
                             : videoMode === 'download'
                               ? lang === 'ar'
-                                ? 'حفظ رابط التنزيل'
-                                : 'Save Download Link'
+                                ? 'إضافة رابط التنزيل'
+                                : 'Add Download Link'
                               : lang === 'ar'
-                                ? 'حفظ رابط الفيديو'
-                                : 'Save Video Link'}
+                                ? 'إضافة رابط الفيديو'
+                                : 'Add Video Link'}
                         </span>
                       </button>
                     </form>
                   )}
                 </div>
 
-                {/* Presentation & PDF uploads */}
+                {/* PowerPoint & PDF collections: upload multiple files at once */}
                 <div className="grid sm:grid-cols-2 gap-3">
                   <label
                     className={`rounded-xl border border-dashed border-slate-300 bg-[#F8FAFC] p-4 flex flex-col items-center justify-center gap-2 text-center transition-colors ${
@@ -786,24 +862,27 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                     <span className="text-xs font-bold text-[#071426]">
                       {uploadingKey === 'course-slides'
                         ? lang === 'ar'
-                          ? 'جارٍ رفع العرض التقديمي...'
-                          : 'Uploading presentation...'
+                          ? `جارٍ رفع العروض التقديمية${uploadProgress ? ` (${uploadProgress.current} من ${uploadProgress.total})` : ''}...`
+                          : `Uploading presentations${uploadProgress ? ` (${uploadProgress.current} of ${uploadProgress.total})` : ''}...`
                         : lang === 'ar'
-                          ? 'رفع عرض PowerPoint (PPT / PPTX)'
-                          : 'Upload PowerPoint (PPT / PPTX)'}
+                          ? 'رفع مجموعة عروض PowerPoint (PPT / PPTX)'
+                          : 'Upload PowerPoint Collection (PPT / PPTX)'}
                     </span>
                     <span className="text-[10px] text-slate-500">
-                      {lang === 'ar' ? 'معاينة عبر عارض Office' : 'Previewed via Office viewer'}
+                      {lang === 'ar'
+                        ? 'حدد ملفاً أو أكثر معاً — معاينة عبر عارض Office'
+                        : 'Select one or more files at once — previewed via Office viewer'}
                     </span>
                     <input
                       type="file"
                       accept={ACCEPT_BY_KIND.slides}
+                      multiple
                       className="hidden"
                       disabled={isBusy}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
+                        const list = Array.from(e.target.files || []);
                         e.target.value = '';
-                        if (f) void handleCourseUpload(f, 'slides');
+                        if (list.length > 0) void handleCourseUploads(list, 'slides');
                       }}
                     />
                   </label>
@@ -817,24 +896,27 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                     <span className="text-xs font-bold text-[#071426]">
                       {uploadingKey === 'course-pdf'
                         ? lang === 'ar'
-                          ? 'جارٍ رفع ملف PDF...'
-                          : 'Uploading PDF...'
+                          ? `جارٍ رفع ملفات PDF${uploadProgress ? ` (${uploadProgress.current} من ${uploadProgress.total})` : ''}...`
+                          : `Uploading PDF files${uploadProgress ? ` (${uploadProgress.current} of ${uploadProgress.total})` : ''}...`
                         : lang === 'ar'
-                          ? 'رفع ملف PDF'
-                          : 'Upload PDF File'}
+                          ? 'رفع مجموعة ملفات PDF'
+                          : 'Upload PDF Collection'}
                     </span>
                     <span className="text-[10px] text-slate-500">
-                      {lang === 'ar' ? 'معاينة مدمجة داخل الصفحة' : 'Embedded preview in page'}
+                      {lang === 'ar'
+                        ? 'حدد ملفاً أو أكثر معاً — معاينة مدمجة داخل الصفحة'
+                        : 'Select one or more files at once — embedded preview in page'}
                     </span>
                     <input
                       type="file"
                       accept={ACCEPT_BY_KIND.pdf}
+                      multiple
                       className="hidden"
                       disabled={isBusy}
                       onChange={(e) => {
-                        const f = e.target.files?.[0];
+                        const list = Array.from(e.target.files || []);
                         e.target.value = '';
-                        if (f) void handleCourseUpload(f, 'pdf');
+                        if (list.length > 0) void handleCourseUploads(list, 'pdf');
                       }}
                     />
                   </label>
@@ -842,84 +924,32 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
 
                 <p className="text-[11px] text-slate-500">
                   {lang === 'ar'
-                    ? 'ملاحظة: يتم حفظ الوسائط ونشرها فوراً في صفحة الدورات المسموعة. الفيديو يُضاف بإحدى الطريقتين فقط: رفع ملف أو إضافة رابط.'
-                    : 'Media is saved and published immediately to the audio courses page. Video is added using one method only: upload a file or add a link.'}
+                    ? 'ملاحظة: يتم حفظ الوسائط ونشرها فوراً في صفحة الدورات المسموعة. يمكن رفع عدة فيديوهات وعروض PowerPoint وملفات PDF في مرة واحدة، وكل إضافة جديدة تُضاف إلى مجموعة الدورة.'
+                    : 'Media is saved and published immediately to the audio courses page. Multiple videos, PowerPoint presentations, and PDFs can be uploaded in one go, and new items are added to the course collection.'}
                 </p>
 
-                {/* Existing resources */}
+                {/* Existing resources grouped by type */}
                 {(draft.resources || []).length > 0 && (
-                  <div className="space-y-2">
+                  <div className="space-y-4">
                     <h4 className="text-xs font-bold text-[#071426]">
                       {lang === 'ar'
-                        ? `المرفقات الحالية (${(draft.resources || []).length})`
-                        : `Current attachments (${(draft.resources || []).length})`}
+                        ? `مرفقات الدورة الحالية (${(draft.resources || []).length})`
+                        : `Current course attachments (${(draft.resources || []).length})`}
                     </h4>
-                    <div className="space-y-2">
-                      {(draft.resources || []).map((resource) => (
-                        <div
-                          key={resource.id}
-                          className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 space-y-2"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-[#8A6A10] flex items-center justify-center shrink-0">
-                                <ResourceKindIcon kind={resource.kind} className="w-4 h-4" />
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#071426]">
-                                  {getResourceKindLabel(resource.kind, lang)}
-                                  {resource.fileName ? (
-                                    <span className="font-normal text-slate-500"> · {resource.fileName}</span>
-                                  ) : null}
-                                </p>
-                                <p className="text-[10px] text-slate-500">
-                                  {formatFileSize(resource.sizeBytes)}
-                                  {resource.mimeType ? ` ${resource.mimeType}` : ''}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <a
-                                href={resource.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-[#071426] hover:border-[#D4AF37]"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                                <span>{lang === 'ar' ? 'فتح' : 'Open'}</span>
-                              </a>
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => void handleDeleteResource(resource.id)}
-                                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
-                                aria-label={lang === 'ar' ? 'حذف المرفق' : 'Delete attachment'}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                          <div className="grid sm:grid-cols-3 gap-2">
-                            <input
-                              dir="rtl"
-                              value={resource.titleAr}
-                              onChange={(e) => updateResource(resource.id, { titleAr: e.target.value })}
-                              placeholder={lang === 'ar' ? 'عنوان المرفق بالعربية' : 'Arabic title'}
-                              className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
-                            />
-                            <input
-                              value={resource.titleEn}
-                              onChange={(e) => updateResource(resource.id, { titleEn: e.target.value })}
-                              placeholder={lang === 'ar' ? 'العنوان بالإنجليزية' : 'English title'}
-                              className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white"
-                            />
-                            <p className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-500 truncate" dir="ltr" title={resource.url}>
-                              {resource.url}
-                            </p>
-                          </div>
+                    {resourceGroups.map((group) => {
+                      const items = (draft.resources || []).filter((r) => group.kinds.includes(r.kind));
+                      if (items.length === 0) return null;
+                      return (
+                        <div key={group.key} className="space-y-2">
+                          <h5 className="text-[11px] font-bold text-[#8A6A10] flex items-center gap-1.5">
+                            <ResourceKindIcon kind={group.kinds[0]} className="w-3.5 h-3.5" />
+                            <span>{lang === 'ar' ? group.labelAr : group.labelEn}</span>
+                            <span className="font-mono-tabular text-slate-500">({items.length})</span>
+                          </h5>
+                          <div className="space-y-2">{items.map(renderResourceCard)}</div>
                         </div>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
                 )}
 
