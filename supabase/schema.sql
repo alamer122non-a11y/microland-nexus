@@ -2151,3 +2151,41 @@ GRANT EXECUTE ON FUNCTION public.audio_registrant_logout(TEXT) TO anon, authenti
 REVOKE ALL ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.admin_save_audio_courses(p_courses JSONB)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_role TEXT;
+BEGIN
+  v_role := public.current_admin_role();
+  IF v_role IS NULL OR v_role NOT IN (
+    'Platform Super Admin',
+    'Super Admin',
+    'Administrator',
+    'Content Manager',
+    'Micro Land Group Manager',
+    'Sudan Esports Manager',
+    'Conferences & Events Manager'
+  ) THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_courses IS NULL OR jsonb_typeof(p_courses) <> 'array' THEN
+    RAISE EXCEPTION 'INVALID_COURSES_PAYLOAD';
+  END IF;
+
+  INSERT INTO public.cms_blobs (key, value_json, updated_at)
+  VALUES ('audio_courses', p_courses, NOW())
+  ON CONFLICT (key) DO UPDATE
+    SET value_json = EXCLUDED.value_json,
+        updated_at = NOW();
+
+  RETURN jsonb_build_object('ok', TRUE, 'count', jsonb_array_length(p_courses));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.admin_save_audio_courses(JSONB) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_save_audio_courses(JSONB) TO authenticated;
+

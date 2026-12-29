@@ -253,6 +253,12 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     setUrlTitleEn('');
   };
 
+  const cancelNewCourse = () => {
+    if (isBusy) return;
+    setPendingNewId(null);
+    setSelectedCourseId(courses[0]?.id || '');
+  };
+
   const persistCourse = async (nextDraft: AudioCourse, successMessage: string): Promise<boolean> => {
     const isNewCourse = !courses.some((c) => c.id === nextDraft.id);
     if (isNewCourse) {
@@ -851,7 +857,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
         </aside>
 
         {/* Selected course workspace */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-5">
+        <div className="lg:col-span-8 xl:col-span-9 flex flex-col gap-5">
           {!draft ? (
             <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500 space-y-4">
               <p>{lang === 'ar' ? 'اختر دورة للبدء أو أنشئ دورة جديدة.' : 'Select a course to start or create a new course.'}</p>
@@ -868,7 +874,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
           ) : (
             <>
               {isNewDraft && (
-                <div className="rounded-xl border border-[#D4AF37]/50 bg-[#071426] text-white p-4 text-xs leading-relaxed">
+                <div className="order-1 rounded-xl border border-[#D4AF37]/50 bg-[#071426] text-white p-4 text-xs leading-relaxed">
                   <p className="font-bold text-[#D4AF37]">
                     {lang === 'ar' ? 'دورة جديدة (لم تُنشر بعد)' : 'New course (not published yet)'}
                   </p>
@@ -879,8 +885,10 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   </p>
                 </div>
               )}
+              {!isNewDraft && (
+                <>
               {/* Course media uploads */}
-              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <section className="order-3 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-[#071426]">
@@ -1241,7 +1249,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
               </section>
 
               {/* Episodes editor */}
-              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <section className="order-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-[#071426] flex items-center gap-2">
@@ -1378,7 +1386,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
               </section>
 
               {/* Episode audio management */}
-              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <section className="order-5 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="border-b border-slate-100 pb-3">
                   <h3 className="text-sm font-bold text-[#071426] flex items-center gap-2">
                     <AudioLines className="w-4 h-4 text-[#8A6A10]" aria-hidden="true" />
@@ -1505,9 +1513,11 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   })}
                 </div>
               </section>
+                </>
+              )}
 
               {/* Course metadata */}
-              <form onSubmit={handleSaveMetadata} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <form onSubmit={handleSaveMetadata} className="order-2 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <h3 className="text-sm font-bold text-[#071426]">
                     {lang === 'ar' ? 'بيانات الدورة والنصوص التعريفية' : 'Course Details & Descriptions'}
@@ -1675,6 +1685,16 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                           : 'Click save to persist details, episodes, and attachment titles.'}
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
+                    {isNewDraft && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={cancelNewCourse}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                      >
+                        <span>{lang === 'ar' ? 'إلغاء الدورة الجديدة' : 'Discard New Course'}</span>
+                      </button>
+                    )}
                     {!isNewDraft && (
                       <button
                         type="button"

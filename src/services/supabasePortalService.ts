@@ -1702,6 +1702,24 @@ export async function saveSupabaseBlob(
   value: unknown,
 ): Promise<void> {
   const sb = requireSupabase();
+  if (key === 'audio_courses') {
+    const { error: rpcError } = await sb.rpc('admin_save_audio_courses', { p_courses: value });
+    if (!rpcError) {
+      await writeSupabaseAudit('UPDATE_BLOB', 'cms_blobs', key, `Updated ${key}`);
+      return;
+    }
+    const rpcMissing =
+      rpcError.code === 'PGRST202' ||
+      rpcError.code === '404' ||
+      /could not find the function|function .* does not exist/i.test(rpcError.message || '');
+    if (!rpcMissing) {
+      const message = /row-level security|permission denied/i.test(rpcError.message || '')
+        ? 'ليس لحساب المشرف الحالي صلاحية حفظ الدورات المسموعة. طبّق ملف supabase/fixes/20261229_audio_courses_admin_write.sql في Supabase SQL Editor.'
+        : rpcError.message;
+      throw new Error(message);
+    }
+    // Fallback for databases that have not applied 20261229_audio_courses_admin_write.sql yet.
+  }
   const { error } = await sb.from('cms_blobs').upsert({
     key,
     value_json: value,
