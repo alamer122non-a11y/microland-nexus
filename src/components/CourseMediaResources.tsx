@@ -5,6 +5,7 @@ import {
   FileText,
   Film,
   Link2,
+  Lock,
   Music,
   Presentation,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import {
   getResourceKindLabel,
   getSlidesEmbedUrl,
   getVideoEmbedUrl,
+  isCourseResourceDownloadAllowed,
   isDirectAudioUrl,
   isDirectVideoUrl,
   isPdfUrl,
@@ -60,6 +62,7 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
   const isDownloadResource =
     active.kind === 'download' ||
     (active.kind === 'video' && (active.durationSec || 0) > MAX_INLINE_VIDEO_DURATION_SEC);
+  const canDownload = isCourseResourceDownloadAllowed(active.kind);
   const fileMeta = [
     getResourceKindLabel(active.kind, lang),
     active.kind === 'download' ? getResourceKindLabel('video', lang) : '',
@@ -77,26 +80,25 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
           <Download className="w-8 h-8 text-[#D4AF37] mx-auto" aria-hidden="true" />
           <p className="text-sm font-semibold text-white">
             {lang === 'ar'
-              ? 'فيديو طويل (أكثر من 30 دقيقة) — متاح كرابط تنزيل'
-              : 'Long video (over 30 minutes) — available as a download link'}
+              ? 'فيديو طويل (أكثر من 30 دقيقة) — للمشاهدة فقط'
+              : 'Long video (over 30 minutes) — view only'}
           </p>
           <p className="text-xs text-slate-300">
             {lang === 'ar'
-              ? 'حمّل الفيديو لمشاهدته في الوقت الذي يناسبك.'
-              : 'Download the video to watch it at your convenience.'}
+              ? 'تشغيل الفيديو متاح من الرابط أدناه، لكن تنزيل الفيديو غير متاح.'
+              : 'You can watch the video from the link below, but video downloads are disabled.'}
           </p>
           <p className="text-xs text-slate-400 break-all" dir="ltr">
             {active.url}
           </p>
           <a
             href={absoluteUrl}
-            download={active.fileName || undefined}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#D4AF37] text-[#071426] text-xs font-bold hover:bg-[#E5C158] transition-colors"
           >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>{lang === 'ar' ? 'تحميل الفيديو' : 'Download Video'}</span>
+            <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            <span>{lang === 'ar' ? 'مشاهدة الفيديو' : 'Watch Video'}</span>
           </a>
         </div>
       );
@@ -123,8 +125,11 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
           <video
             key={`${active.id}-video`}
             controls
+            controlsList="nodownload"
+            disablePictureInPicture
             playsInline
             preload="metadata"
+            onContextMenu={(e) => e.preventDefault()}
             className="w-full aspect-video rounded-xl bg-black"
             src={active.url}
           >
@@ -178,19 +183,25 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
         <div className="rounded-xl bg-[#F8FAFC] border border-slate-200 p-6 text-center space-y-3">
           <FileText className="w-8 h-8 text-[#8A6A10] mx-auto" aria-hidden="true" />
           <p className="text-sm font-semibold text-[#071426]">
-            {lang === 'ar'
-              ? 'لا تتوفر معاينة مباشرة لهذا الملف، يمكنك فتحه أو تحميله.'
-              : 'Inline preview is unavailable for this file. Open or download it instead.'}
+            {active.kind === 'pdf'
+              ? lang === 'ar'
+                ? 'لا تتوفر معاينة مباشرة لملف PDF، يمكنك فتحه أو تحميله.'
+                : 'Inline preview is unavailable for this PDF. Open or download it instead.'
+              : lang === 'ar'
+                ? 'لا تتوفر معاينة مباشرة لهذا العرض التقديمي، وتنزيل ملفات PowerPoint غير متاح.'
+                : 'Inline preview is unavailable for this presentation, and PowerPoint downloads are disabled.'}
           </p>
-          <a
-            href={active.url}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#071426] text-white text-xs font-bold hover:bg-[#102C50] transition-colors"
-          >
-            <ExternalLink className="w-4 h-4" aria-hidden="true" />
-            <span>{lang === 'ar' ? 'فتح الملف' : 'Open File'}</span>
-          </a>
+          {active.kind === 'pdf' && (
+            <a
+              href={active.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#071426] text-white text-xs font-bold hover:bg-[#102C50] transition-colors"
+            >
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+              <span>{lang === 'ar' ? 'فتح الملف' : 'Open File'}</span>
+            </a>
+          )}
         </div>
       );
     }
@@ -240,8 +251,8 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {lang === 'ar'
-              ? 'اختر أحد المرفقات لعرضها أو مشاهدتها أو تحميلها.'
-              : 'Select an attachment to preview, watch, or download.'}
+              ? 'اختر أحد المرفقات لعرضها أو مشاهدتها. التحميل متاح لملفات PDF فقط.'
+              : 'Select an attachment to preview or watch. Downloads are available for PDF files only.'}
           </p>
         </div>
         <span className="font-mono-tabular text-xs font-bold text-[#8A6A10] bg-[#F8FAFC] border border-slate-200 rounded-lg px-2.5 py-1">
@@ -313,33 +324,38 @@ export function CourseMediaResources({ course, episode, lang }: CourseMediaResou
             <p className="text-[11px] text-slate-500">{fileMeta}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={active.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#071426] hover:border-[#D4AF37] transition-colors"
-            >
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{lang === 'ar' ? 'فتح في نافذة جديدة' : 'Open in new tab'}</span>
-            </a>
-            <a
-              href={absoluteUrl}
-              download={active.fileName || undefined}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-semibold hover:bg-[#102C50] transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {isDownloadResource
-                  ? lang === 'ar'
-                    ? 'تحميل الفيديو'
-                    : 'Download Video'
-                  : lang === 'ar'
-                    ? 'تحميل الملف'
-                    : 'Download'}
+            {(active.kind === 'pdf' || active.kind === 'audio' || active.kind === 'link') && (
+              <a
+                href={active.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#071426] hover:border-[#D4AF37] transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{lang === 'ar' ? 'فتح في نافذة جديدة' : 'Open in new tab'}</span>
+              </a>
+            )}
+            {canDownload ? (
+              <a
+                href={absoluteUrl}
+                download={active.fileName || undefined}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-semibold hover:bg-[#102C50] transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{lang === 'ar' ? 'تحميل ملف PDF' : 'Download PDF'}</span>
+              </a>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {lang === 'ar'
+                    ? 'للعرض فقط — تنزيل الفيديو وPowerPoint غير متاح'
+                    : 'View only — video and PowerPoint downloads are disabled'}
+                </span>
               </span>
-            </a>
+            )}
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import {
   GROUP_ENTITY_SECTORS,
   PORTAL_SECTIONS,
   audioCourseRegistrationSchema,
+  audioRegistrantLoginSchema,
   buildAudioRegistrationsCsv,
   buildOnlineRegistrationsCsv,
   buildRegistrationsCsv,
@@ -50,6 +51,7 @@ import {
   translateTimeLabel,
 } from './nexusLogic';
 import { INITIAL_ONLINE_COURSES, MICROLAND_GROUP_ENTITIES } from '../../server/bootstrapSeed';
+import { isCourseResourceDownloadAllowed } from './courseMedia';
 import type { CorporateEvent, EsportsEntityItem, NewsArticle } from '../types/nexus';
 
 test('RBAC permissions enforce least privilege across admin roles', () => {
@@ -607,10 +609,19 @@ test('audioCourseRegistrationSchema validates enrollment fields and RBAC restric
     phone: '+249912345678',
     city: 'الخرطوم',
     organization: 'جامعة النيلين',
+    courseId: 'aud-digital-transformation-essentials',
     courseInterest: 'التحول الرقمي والتعليم المستدام',
     notes: 'مهتمة بسلسلة التعليم الرقمي',
   });
   assert.equal(valid.success, true);
+
+  const missingCourse = audioCourseRegistrationSchema.safeParse({
+    fullName: 'سارة محمد الأمين',
+    email: 'sara@example.org',
+    phone: '+249912345678',
+    courseInterest: 'التحول الرقمي والتعليم المستدام',
+  });
+  assert.equal(missingCourse.success, false);
 
   const missingEmail = audioCourseRegistrationSchema.safeParse({
     fullName: 'سارة محمد',
@@ -726,7 +737,8 @@ test('buildAudioRegistrationsCsv and buildOnlineRegistrationsCsv serialize exact
       city: 'Dongola',
       organization: '@EvilOrg',
       courseInterest: 'Digital Education',
-      status: 'Approved',
+      status: 'Reviewed',
+      approvalStatus: 'Approved',
       notes: '\tTabPayload',
       createdAt: '2026-11-28T10:00:00.000Z',
     },
@@ -735,6 +747,8 @@ test('buildAudioRegistrationsCsv and buildOnlineRegistrationsCsv serialize exact
   assert.equal(audioLines.length, 2);
   assert.equal(audioLines[0].includes('Registration Code'), true);
   assert.equal(audioLines[0].includes('Course Interest'), true);
+  assert.equal(audioLines[0].includes('Approval Status'), true);
+  assert.equal(audioLines[1].includes('"Approved"'), true);
   assert.equal(audioLines[1].includes('"\'=IMPORTXML'), true);
   assert.equal(audioLines[1].includes('"\'@EvilOrg"'), true);
   assert.equal(audioLines[1].includes('"\'\tTabPayload"'), true);
@@ -899,4 +913,32 @@ test('course media helpers resolve audio fallbacks and collect uploaded resource
   assert.equal(collectionCounts.video, 2);
   assert.equal(collectionCounts.slides, 2);
   assert.equal(collectionCounts.pdf, 2);
+});
+
+test('only PDF course resources are downloadable; videos and presentations are view-only', () => {
+  assert.equal(isCourseResourceDownloadAllowed('pdf'), true);
+  assert.equal(isCourseResourceDownloadAllowed('video'), false);
+  assert.equal(isCourseResourceDownloadAllowed('slides'), false);
+  assert.equal(isCourseResourceDownloadAllowed('download'), false);
+  assert.equal(isCourseResourceDownloadAllowed('audio'), false);
+  assert.equal(isCourseResourceDownloadAllowed('link'), false);
+});
+
+test('audioRegistrantLoginSchema accepts email or registration code with a password and rejects empty input', () => {
+  assert.equal(
+    audioRegistrantLoginSchema.safeParse({ identifier: 'sara@example.org', password: 'ML-ABC123' }).success,
+    true,
+  );
+  assert.equal(
+    audioRegistrantLoginSchema.safeParse({ identifier: 'AUD-261128-ABC12', password: 'secret-password' }).success,
+    true,
+  );
+  assert.equal(
+    audioRegistrantLoginSchema.safeParse({ identifier: 'ab', password: 'secret-password' }).success,
+    false,
+  );
+  assert.equal(
+    audioRegistrantLoginSchema.safeParse({ identifier: 'sara@example.org', password: '' }).success,
+    false,
+  );
 });

@@ -26,8 +26,12 @@ import type {
   AchievementRecord,
   AdminRole,
   AdminRoleRecord,
+  AudioApprovalStatus,
   AudioCourse,
   AudioCourseRegistration,
+  AudioRegistrantLoginResponse,
+  AudioRegistrantReviewAction,
+  AudioRegistrantSessionResponse,
   AudioRegistrationStatus,
   AuditLog,
   ContactMessage,
@@ -528,6 +532,21 @@ function initSchema() {
       updated_at TEXT NOT NULL,
       deleted_at TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS audio_registrant_credentials (
+      registration_id TEXT PRIMARY KEY,
+      password_hash TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (registration_id) REFERENCES audio_course_registrations(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS audio_registrant_sessions (
+      token_hash TEXT PRIMARY KEY,
+      registration_id TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (registration_id) REFERENCES audio_course_registrations(id) ON DELETE CASCADE
+    );
   `);
 
   // Safe idempotent column migrations for existing databases
@@ -536,6 +555,11 @@ function initSchema() {
   ensureColumn('media_library', 'section', "TEXT NOT NULL DEFAULT 'micro_land_group'");
   ensureColumn('achievements', 'section', "TEXT NOT NULL DEFAULT 'micro_land_group'");
   ensureColumn('press_coverage', 'section', "TEXT NOT NULL DEFAULT 'micro_land_group'");
+  ensureColumn('audio_course_registrations', 'course_id', "TEXT DEFAULT ''");
+  ensureColumn('audio_course_registrations', 'approval_status', "TEXT NOT NULL DEFAULT 'Pending'");
+  ensureColumn('audio_course_registrations', 'approved_at', 'TEXT');
+  ensureColumn('audio_course_registrations', 'approved_by', 'TEXT');
+  ensureColumn('audio_course_registrations', 'password_set_at', 'TEXT');
 
   // Backfill track tags on known seeded historical rows
   sqlite.exec(`
@@ -2993,64 +3017,54 @@ export function updateContactMessageStatusServer(
   return listContactMessages().find((m) => m.id === id) || null;
 }
 
-// --- Audio Course Registrations (Admin-Only Read, Public Verified Enroll) ---
+// --- Audio Courses & Registrations (Admin-Only Read, Approved Registrant Access) ---
 
-export function createAudioCourseRegistration(payload: {
-  fullName: string;
-  email: string;
-  phone: string;
-  organization?: string;
-  city?: string;
-  courseInterest: string;
-  notes?: string;
-}): AudioCourseRegistration {
-  const ts = nowIso();
-  const id = `aud-${crypto.randomUUID().slice(0, 10)}`;
-  const registrationCode = generateTrackingCode('AUD');
+const AUDIO_REGISTRANT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const AUDIO_REGISTRANT_MAX_SESSIONS_DELETE_EXPIRED = true;
 
-  sqlite
-    .prepare(
-      `INSERT INTO audio_course_registrations
-       (id, registration_code, full_name, email, phone, organization, city, course_interest, notes, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?, ?)`,
-    )
-    .run(
-      id,
-      registrationCode,
-      payload.fullName,
-      payload.email,
-      payload.phone,
-      payload.organization || '',
-      payload.city || '',
-      payload.courseInterest,
-      payload.notes || '',
-      ts,
-      ts,
-    );
-
-  recordActivityLog(null, payload.email, 'AUDIO_COURSE_ENROLLMENT', 'audio_course_registrations', id, `${registrationCode}: ${payload.courseInterest}`);
-  return {
-    id,
-    registrationCode,
-    fullName: payload.fullName,
-    email: payload.email,
-    phone: payload.phone,
-    organization: payload.organization || '',
-    city: payload.city || '',
-    courseInterest: payload.courseInterest,
-    notes: payload.notes || '',
-    status: 'Active',
-    createdAt: ts,
-    updatedAt: ts,
-  };
+function listStoredAudioCourses(): AudioCourse[] {
+  return getBlobValue<AudioCourse[]>('audio_courses', AUDIO_COURSES_CATALOG);
 }
 
-export function listAudioCourseRegistrations(): AudioCourseRegistration[] {
-  const rows = sqlite
-    .prepare(`SELECT * FROM audio_course_registrations WHERE deleted_at IS NULL ORDER BY created_at DESC`)
-    .all() as Array<Record<string, unknown>>;
+/** Full course content (episodes, transcripts, media) for approved registrants and admins only. */
+export function listAudioCourses(): AudioCourse[] {
+  return listStoredAudioCourses();
+}
 
-  return rows.map((r) => ({
+/** Public catalog metadata: hides episodes, transcripts and media URLs until approval + login. */
+export function listPublicAudioCourseCatalog(): AudioCourse[] {
+  return listStoredAudioCourses().map((course) => ({
+    ...course,
+    episodeCount: Array.isArray(course.episodes) ? course.episodes.length : 0,
+    episodes: [],
+    resources: undefined,
+  }));
+}
+
+function audioCourseTitle(course: AudioCourse): string {
+  return (course.titleAr || course.titleEn || course.id || '').trim();
+}
+
+function resolveAudioCourse(courseId?: string, courseInterest?: string): AudioCourse | null {
+  const courses = listStoredAudioCourses();
+  const id = (courseId || '').trim();
+  if (id) {
+    const byId = courses.find((c) => c.id === id);
+    if (byId) return byId;
+  }
+  const interest = (courseInterest || '').trim();
+  if (interest) {
+    const byTitle = courses.find(
+      (c) => c.titleAr === interest || c.titleEn === interest || c.id === interest || c.code === interest,
+    );
+    if (byTitle) return byTitle;
+  }
+  return null;
+}
+
+function mapAudioRegistrationRow(r: Record<string, unknown>): AudioCourseRegistration {
+  const passwordSetAt = r.password_set_at ? String(r.password_set_at) : undefined;
+  return {
     id: String(r.id),
     registrationCode: String(r.registration_code),
     fullName: String(r.full_name),
@@ -3058,12 +3072,101 @@ export function listAudioCourseRegistrations(): AudioCourseRegistration[] {
     phone: String(r.phone),
     organization: String(r.organization || ''),
     city: String(r.city || ''),
+    courseId: String(r.course_id || ''),
     courseInterest: String(r.course_interest),
     notes: String(r.notes || ''),
     status: String(r.status || 'Active') as AudioRegistrationStatus,
+    approvalStatus: String(r.approval_status || 'Pending') as AudioApprovalStatus,
+    approvedAt: r.approved_at ? String(r.approved_at) : undefined,
+    approvedBy: r.approved_by ? String(r.approved_by) : undefined,
+    passwordSetAt,
+    hasPassword:
+      r.has_password !== undefined && r.has_password !== null
+        ? Boolean(Number(r.has_password))
+        : Boolean(passwordSetAt),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
-  }));
+  };
+}
+
+const AUDIO_REGISTRATION_SELECT = `
+  SELECT r.*,
+         EXISTS(SELECT 1 FROM audio_registrant_credentials c WHERE c.registration_id = r.id) AS has_password
+  FROM audio_course_registrations r
+`;
+
+function findAudioRegistrationRow(id: string): Record<string, unknown> | undefined {
+  return sqlite
+    .prepare(`${AUDIO_REGISTRATION_SELECT} WHERE r.id = ? AND r.deleted_at IS NULL LIMIT 1`)
+    .get(id) as Record<string, unknown> | undefined;
+}
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+export function createAudioCourseRegistration(payload: {
+  fullName: string;
+  email: string;
+  phone: string;
+  organization?: string;
+  city?: string;
+  courseId?: string;
+  courseInterest: string;
+  notes?: string;
+}): AudioCourseRegistration {
+  const course = resolveAudioCourse(payload.courseId, payload.courseInterest);
+  if (!course) throw new Error('AUDIO_COURSE_NOT_FOUND');
+
+  const normalizedEmail = payload.email.trim().toLowerCase();
+  const courseTitle = audioCourseTitle(course);
+  const duplicate = sqlite
+    .prepare(
+      `SELECT id FROM audio_course_registrations
+       WHERE deleted_at IS NULL
+         AND lower(email) = lower(?)
+         AND (course_id = ? OR course_interest = ?)
+       LIMIT 1`,
+    )
+    .get(normalizedEmail, course.id, courseTitle) as { id: string } | undefined;
+  if (duplicate) throw new Error('EMAIL_ALREADY_REGISTERED');
+
+  const ts = nowIso();
+  const id = `aud-${crypto.randomUUID().slice(0, 10)}`;
+  const registrationCode = generateTrackingCode('AUD');
+
+  sqlite
+    .prepare(
+      `INSERT INTO audio_course_registrations
+       (id, registration_code, full_name, email, phone, organization, city, course_id, course_interest, notes, status, approval_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', 'Pending', ?, ?)`,
+    )
+    .run(
+      id,
+      registrationCode,
+      payload.fullName.trim(),
+      normalizedEmail,
+      payload.phone.trim(),
+      payload.organization || '',
+      payload.city || '',
+      course.id,
+      courseTitle,
+      payload.notes || '',
+      ts,
+      ts,
+    );
+
+  recordActivityLog(null, normalizedEmail, 'AUDIO_COURSE_ENROLLMENT', 'audio_course_registrations', id, `${registrationCode}: ${courseTitle}`);
+  const saved = findAudioRegistrationRow(id);
+  if (!saved) throw new Error('AUDIO_REGISTRATION_FAILED');
+  return mapAudioRegistrationRow(saved);
+}
+
+export function listAudioCourseRegistrations(): AudioCourseRegistration[] {
+  const rows = sqlite
+    .prepare(`${AUDIO_REGISTRATION_SELECT} WHERE r.deleted_at IS NULL ORDER BY r.created_at DESC`)
+    .all() as Array<Record<string, unknown>>;
+  return rows.map(mapAudioRegistrationRow);
 }
 
 export function updateAudioCourseRegistrationStatus(
@@ -3072,18 +3175,214 @@ export function updateAudioCourseRegistrationStatus(
   notes: string,
   actor: StaffSession,
 ): AudioCourseRegistration | null {
-  const ts = nowIso();
   const existing = listAudioCourseRegistrations().find((r) => r.id === id);
   if (!existing) return null;
   sqlite
     .prepare(`UPDATE audio_course_registrations SET status = ?, notes = ?, updated_at = ? WHERE id = ?`)
-    .run(status, notes, ts, id);
+    .run(status, notes, nowIso(), id);
   recordActivityLog(actor.uid, actor.email, 'UPDATE_AUDIO_REG_STATUS', 'audio_course_registrations', id, `${existing.registrationCode} -> ${status}`);
   return listAudioCourseRegistrations().find((r) => r.id === id) || null;
 }
 
+export function reviewAudioCourseRegistration(
+  id: string,
+  action: AudioRegistrantReviewAction,
+  options: { password?: string; courseId?: string; notes?: string },
+  actor: StaffSession,
+): { registration: AudioCourseRegistration; password?: string } | null {
+  if (!['approve', 'reject', 'reset_password'].includes(action)) {
+    throw new Error('INVALID_ACTION');
+  }
+  const row = findAudioRegistrationRow(id);
+  if (!row) return null;
+  const existing = mapAudioRegistrationRow(row);
+  const ts = nowIso();
+  const notesInput = typeof options.notes === 'string' ? options.notes : null;
+
+  if (action === 'reject') {
+    sqlite
+      .prepare(
+        `UPDATE audio_course_registrations
+         SET approval_status = 'Rejected',
+             approved_at = NULL,
+             approved_by = ?,
+             password_set_at = NULL,
+             status = 'Archived',
+             notes = COALESCE(?, notes),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(actor.email, notesInput, ts, id);
+    sqlite.prepare(`DELETE FROM audio_registrant_credentials WHERE registration_id = ?`).run(id);
+    sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE registration_id = ?`).run(id);
+    recordActivityLog(actor.uid, actor.email, 'AUDIO_REG_REJECT', 'audio_course_registrations', id, `Rejected audio registrant ${existing.registrationCode}`);
+    const updated = findAudioRegistrationRow(id);
+    if (!updated) return null;
+    return { registration: mapAudioRegistrationRow(updated) };
+  }
+
+  let course: AudioCourse | null = null;
+  const requestedCourseId = (options.courseId || '').trim();
+  if (requestedCourseId) {
+    course = resolveAudioCourse(requestedCourseId, undefined);
+    if (!course) throw new Error('COURSE_NOT_FOUND');
+  } else {
+    course = resolveAudioCourse(existing.courseId, existing.courseInterest);
+  }
+  if (action === 'approve' && !course) throw new Error('COURSE_REQUIRED');
+  if (action === 'reset_password' && existing.approvalStatus !== 'Approved') {
+    throw new Error('NOT_APPROVED');
+  }
+
+  let password = (options.password || '').trim();
+  if (!password) {
+    password = `ML-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  } else if (password.length < 6) {
+    throw new Error('PASSWORD_TOO_SHORT');
+  } else if (password.length > 128) {
+    throw new Error('PASSWORD_TOO_LONG');
+  }
+  const passwordHash = bcrypt.hashSync(password, 10);
+
+  sqlite
+    .prepare(
+      `INSERT INTO audio_registrant_credentials (registration_id, password_hash, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(registration_id) DO UPDATE SET
+         password_hash = excluded.password_hash,
+         updated_at = excluded.updated_at`,
+    )
+    .run(id, passwordHash, ts);
+
+  if (action === 'approve' && course) {
+    sqlite
+      .prepare(
+        `UPDATE audio_course_registrations
+         SET approval_status = 'Approved',
+             approved_at = ?,
+             approved_by = ?,
+             password_set_at = ?,
+             status = 'Reviewed',
+             course_id = ?,
+             course_interest = ?,
+             notes = COALESCE(?, notes),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(ts, actor.email, ts, course.id, audioCourseTitle(course), notesInput, ts, id);
+    recordActivityLog(actor.uid, actor.email, 'AUDIO_REG_APPROVE', 'audio_course_registrations', id, `Approved audio registrant ${existing.registrationCode}`);
+  } else {
+    sqlite
+      .prepare(
+        `UPDATE audio_course_registrations
+         SET password_set_at = ?,
+             notes = COALESCE(?, notes),
+             updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(ts, notesInput, ts, id);
+    recordActivityLog(actor.uid, actor.email, 'AUDIO_REG_RESET_PASSWORD', 'audio_course_registrations', id, `Reset password for audio registrant ${existing.registrationCode}`);
+  }
+
+  sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE registration_id = ?`).run(id);
+  const updated = findAudioRegistrationRow(id);
+  if (!updated) return null;
+  return { registration: mapAudioRegistrationRow(updated), password };
+}
+
+export function loginAudioRegistrant(identifier: string, password: string): AudioRegistrantLoginResponse {
+  const ident = (identifier || '').trim();
+  const pass = password || '';
+  if (ident.length < 3 || pass.length === 0) return { ok: false, code: 'INVALID' };
+
+  const row = sqlite
+    .prepare(
+      `${AUDIO_REGISTRATION_SELECT}
+       WHERE r.deleted_at IS NULL
+         AND (lower(r.email) = lower(?) OR upper(r.registration_code) = upper(?))
+       ORDER BY CASE WHEN r.approval_status = 'Approved' THEN 0 ELSE 1 END, r.created_at DESC
+       LIMIT 1`,
+    )
+    .get(ident, ident) as Record<string, unknown> | undefined;
+  if (!row) return { ok: false, code: 'INVALID' };
+
+  const approval = String(row.approval_status || 'Pending');
+  if (approval !== 'Approved') {
+    return { ok: false, code: approval === 'Rejected' ? 'REJECTED' : 'PENDING' };
+  }
+
+  const credential = sqlite
+    .prepare(`SELECT password_hash FROM audio_registrant_credentials WHERE registration_id = ?`)
+    .get(String(row.id)) as { password_hash: string } | undefined;
+  if (!credential) return { ok: false, code: 'PENDING' };
+  if (!bcrypt.compareSync(pass, credential.password_hash)) return { ok: false, code: 'INVALID' };
+
+  const registration = mapAudioRegistrationRow(row);
+  const course = resolveAudioCourse(registration.courseId, registration.courseInterest);
+  if (!course) return { ok: false, code: 'NO_COURSE' };
+
+  const ts = nowIso();
+  if (!registration.courseId) {
+    const title = audioCourseTitle(course);
+    sqlite
+      .prepare(`UPDATE audio_course_registrations SET course_id = ?, course_interest = ?, updated_at = ? WHERE id = ?`)
+      .run(course.id, title, ts, registration.id);
+    registration.courseId = course.id;
+    registration.courseInterest = title;
+  }
+
+  if (AUDIO_REGISTRANT_MAX_SESSIONS_DELETE_EXPIRED) {
+    sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE expires_at <= ?`).run(ts);
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = sha256Hex(token);
+  const expiresAt = new Date(Date.now() + AUDIO_REGISTRANT_SESSION_TTL_MS).toISOString();
+  sqlite
+    .prepare(
+      `INSERT INTO audio_registrant_sessions (token_hash, registration_id, expires_at, created_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .run(tokenHash, registration.id, expiresAt, ts);
+
+  return { ok: true, token, expiresAt, registration, course };
+}
+
+export function getAudioRegistrantSession(token: string): AudioRegistrantSessionResponse {
+  const rawToken = (token || '').trim();
+  if (rawToken.length < 20) return { ok: false, code: 'UNAUTHORIZED' };
+  const tokenHash = sha256Hex(rawToken);
+  const row = sqlite
+    .prepare(
+      `${AUDIO_REGISTRATION_SELECT}
+       JOIN audio_registrant_sessions s ON s.registration_id = r.id
+       WHERE s.token_hash = ? AND s.expires_at > ? AND r.deleted_at IS NULL
+       LIMIT 1`,
+    )
+    .get(tokenHash, nowIso()) as Record<string, unknown> | undefined;
+  if (!row) return { ok: false, code: 'UNAUTHORIZED' };
+
+  const approval = String(row.approval_status || 'Pending');
+  const registration = mapAudioRegistrationRow(row);
+  if (approval !== 'Approved' || !registration.hasPassword) {
+    sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE registration_id = ?`).run(registration.id);
+    return { ok: false, code: approval === 'Rejected' ? 'REJECTED' : 'PENDING' };
+  }
+
+  const course = resolveAudioCourse(registration.courseId, registration.courseInterest);
+  if (!course) return { ok: false, code: 'NO_COURSE' };
+  return { ok: true, registration, course };
+}
+
+export function logoutAudioRegistrant(token: string): void {
+  const rawToken = (token || '').trim();
+  if (rawToken.length < 20) return;
+  sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE token_hash = ?`).run(sha256Hex(rawToken));
+}
+
 export function softDeleteAudioCourseRegistration(id: string, actor: StaffSession) {
   const ts = nowIso();
+  sqlite.prepare(`DELETE FROM audio_registrant_credentials WHERE registration_id = ?`).run(id);
+  sqlite.prepare(`DELETE FROM audio_registrant_sessions WHERE registration_id = ?`).run(id);
   sqlite
     .prepare(`UPDATE audio_course_registrations SET deleted_at = ?, updated_at = ? WHERE id = ?`)
     .run(ts, ts, id);
@@ -3393,7 +3692,7 @@ export function getPublicPortalSnapshot(): {
     esportsEntities: listEsportsEntities(false),
     onlineCourses: listPublicOnlineCourses(),
     groupEntities: getBlobValue<MicroLandGroupEntity[]>('group_entities', MICROLAND_GROUP_ENTITIES),
-    audioCourses: getBlobValue<AudioCourse[]>('audio_courses', AUDIO_COURSES_CATALOG),
+    audioCourses: listPublicAudioCourseCatalog(),
     categories: EVENT_CATEGORIES,
   };
 }

@@ -5,6 +5,7 @@ import {
   EMPTY_SITE_SETTINGS,
   EVENT_CATEGORIES,
   audioCourseRegistrationSchema,
+  audioRegistrantLoginSchema,
   contactFormSchema,
   createSlug,
   esportsEntitySchema,
@@ -22,8 +23,13 @@ import type {
   AchievementRecord,
   AdminRole,
   AdminRoleRecord,
+  AudioApprovalStatus,
   AudioCourse,
   AudioCourseRegistration,
+  AudioRegistrantAccessErrorCode,
+  AudioRegistrantLoginResponse,
+  AudioRegistrantReviewAction,
+  AudioRegistrantSessionResponse,
   AudioRegistrationStatus,
   AuditLog,
   ContactMessage,
@@ -447,19 +453,67 @@ function mapContactMessageRow(row: Record<string, any>): ContactMessage {
 }
 
 function mapAudioRegistrationRow(row: Record<string, any>): AudioCourseRegistration {
+  const passwordSetAt = row.passwordSetAt ?? row.password_set_at ?? undefined;
   return {
     id: row.id,
-    registrationCode: row.registration_code,
-    fullName: row.full_name,
-    email: row.email,
-    phone: row.phone,
-    organization: row.organization || '',
-    city: row.city || '',
-    courseInterest: row.course_interest,
-    notes: row.notes || '',
+    registrationCode: row.registrationCode ?? row.registration_code ?? '',
+    fullName: row.fullName ?? row.full_name ?? '',
+    email: row.email ?? '',
+    phone: row.phone ?? '',
+    organization: row.organization ?? '',
+    city: row.city ?? '',
+    courseId: row.courseId ?? row.course_id ?? '',
+    courseInterest: row.courseInterest ?? row.course_interest ?? '',
+    notes: row.notes ?? '',
     status: (row.status || 'Active') as AudioRegistrationStatus,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    approvalStatus: (row.approvalStatus ?? row.approval_status ?? 'Pending') as AudioApprovalStatus,
+    approvedAt: row.approvedAt ?? row.approved_at ?? undefined,
+    approvedBy: row.approvedBy ?? row.approved_by ?? undefined,
+    passwordSetAt: passwordSetAt || undefined,
+    hasPassword: Boolean(row.hasPassword ?? passwordSetAt),
+    createdAt: row.createdAt ?? row.created_at,
+    updatedAt: row.updatedAt ?? row.updated_at,
+  };
+}
+
+function normalizeAudioCourse(raw: any): AudioCourse {
+  return {
+    ...(raw || {}),
+    id: String(raw?.id || ''),
+    code: String(raw?.code || ''),
+    categoryEn: String(raw?.categoryEn || ''),
+    categoryAr: String(raw?.categoryAr || ''),
+    titleEn: String(raw?.titleEn || ''),
+    titleAr: String(raw?.titleAr || ''),
+    descriptionEn: String(raw?.descriptionEn || ''),
+    descriptionAr: String(raw?.descriptionAr || ''),
+    instructorEn: String(raw?.instructorEn || ''),
+    instructorAr: String(raw?.instructorAr || ''),
+    entityEn: String(raw?.entityEn || ''),
+    entityAr: String(raw?.entityAr || ''),
+    totalDurationLabel: String(raw?.totalDurationLabel || ''),
+    episodes: Array.isArray(raw?.episodes) ? raw.episodes : [],
+    resources: Array.isArray(raw?.resources) ? raw.resources : undefined,
+  } as AudioCourse;
+}
+
+function mapPublicCatalogCourse(row: Record<string, any>): AudioCourse {
+  return {
+    id: String(row?.id || ''),
+    code: String(row?.code || ''),
+    categoryEn: String(row?.categoryEn || ''),
+    categoryAr: String(row?.categoryAr || ''),
+    titleEn: String(row?.titleEn || ''),
+    titleAr: String(row?.titleAr || ''),
+    descriptionEn: String(row?.descriptionEn || ''),
+    descriptionAr: String(row?.descriptionAr || ''),
+    instructorEn: String(row?.instructorEn || ''),
+    instructorAr: String(row?.instructorAr || ''),
+    entityEn: String(row?.entityEn || ''),
+    entityAr: String(row?.entityAr || ''),
+    totalDurationLabel: String(row?.totalDurationLabel || ''),
+    episodeCount: Number(row?.episodeCount || 0),
+    episodes: [],
   };
 }
 
@@ -538,6 +592,7 @@ export async function fetchSupabasePublicPortal(): Promise<PublicPortalPayload> 
     esportsProfileRes,
     esportsEntitiesRes,
     onlineCoursesRes,
+    audioCatalogRes,
   ] = await Promise.all([
     sb.from('cms_blobs').select('key, value_json'),
     sb
@@ -592,6 +647,7 @@ export async function fetchSupabasePublicPortal(): Promise<PublicPortalPayload> 
       .is('deleted_at', null)
       .eq('is_hidden', false)
       .order('session_date', { ascending: true }),
+    sb.rpc('get_public_audio_courses_catalog'),
   ]);
 
   if (eventsRes.error) throw new Error(eventsRes.error.message);
@@ -615,6 +671,21 @@ export async function fetchSupabasePublicPortal(): Promise<PublicPortalPayload> 
     };
   });
 
+  let audioCourses: AudioCourse[] = [];
+  if (!audioCatalogRes.error && Array.isArray(audioCatalogRes.data)) {
+    audioCourses = (audioCatalogRes.data as Array<Record<string, any>>).map(mapPublicCatalogCourse);
+  } else {
+    // Pre-migration fallback (before get_public_audio_courses_catalog exists).
+    audioCourses = ((blobMap.get('audio_courses') as AudioCourse[] | undefined) || []).map(
+      (course) => ({
+        ...course,
+        episodeCount: Array.isArray(course.episodes) ? course.episodes.length : 0,
+        episodes: [],
+        resources: undefined,
+      }),
+    );
+  }
+
   return {
     settings: (blobMap.get('site_settings') as SiteSettings | undefined) || EMPTY_SITE_SETTINGS,
     domains: (blobMap.get('domains') as DomainItem[] | undefined) || [],
@@ -634,7 +705,7 @@ export async function fetchSupabasePublicPortal(): Promise<PublicPortalPayload> 
     esportsEntities: (esportsEntitiesRes.data || []).map(mapEsportsEntityRow),
     onlineCourses: (onlineCoursesRes.data || []).map((row) => mapOnlineCourseRow(row)),
     groupEntities: (blobMap.get('group_entities') as MicroLandGroupEntity[] | undefined) || [],
-    audioCourses: (blobMap.get('audio_courses') as AudioCourse[] | undefined) || [],
+    audioCourses,
   };
 }
 
@@ -726,6 +797,7 @@ export async function submitSupabaseAudioRegistration(payload: {
   phone: string;
   organization?: string;
   city?: string;
+  courseId: string;
   courseInterest: string;
   notes?: string;
 }): Promise<AudioCourseRegistration> {
@@ -734,34 +806,168 @@ export async function submitSupabaseAudioRegistration(payload: {
   const code = generateTrackingCode('AUD');
   const id = `aud-${crypto.randomUUID().slice(0, 10)}`;
 
-  const row = {
-    id,
-    registration_code: code,
-    full_name: parsed.fullName,
-    email: parsed.email,
-    phone: parsed.phone,
-    organization: parsed.organization || '',
-    city: parsed.city || '',
-    course_interest: parsed.courseInterest,
-    notes: parsed.notes || '',
-    status: 'Active',
-  };
+  const { data, error } = await sb.rpc('register_audio_course', {
+    p_id: id,
+    p_registration_code: code,
+    p_full_name: parsed.fullName,
+    p_email: parsed.email.trim().toLowerCase(),
+    p_phone: parsed.phone,
+    p_organization: parsed.organization || '',
+    p_city: parsed.city || '',
+    p_course_id: parsed.courseId,
+    p_notes: parsed.notes || '',
+  });
 
-  const { error } = await sb.from('audio_course_registrations').insert(row);
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/EMAIL_ALREADY_REGISTERED/i.test(error.message)) {
+      throw new Error('EMAIL_ALREADY_REGISTERED');
+    }
+    if (/AUDIO_COURSE_NOT_FOUND/i.test(error.message)) {
+      throw new Error('AUDIO_COURSE_NOT_FOUND');
+    }
+    if (/register_audio_course|schema cache/i.test(error.message)) {
+      throw new Error(
+        'Audio course registration service is not ready yet. Apply the latest Supabase access-control SQL migration first.',
+      );
+    }
+    throw new Error(error.message);
+  }
 
+  if (!data || typeof data !== 'object') {
+    throw new Error('Audio course registration returned an empty response.');
+  }
+  return mapAudioRegistrationRow(data as Record<string, any>);
+}
+
+export async function loginSupabaseAudioRegistrant(
+  identifier: string,
+  password: string,
+): Promise<AudioRegistrantLoginResponse> {
+  const sb = requireSupabase();
+  const parsed = audioRegistrantLoginSchema.safeParse({ identifier, password });
+  if (!parsed.success) return { ok: false, code: 'INVALID' };
+  const { data, error } = await sb.rpc('audio_registrant_login', {
+    p_identifier: parsed.data.identifier,
+    p_password: parsed.data.password,
+  });
+  if (error) {
+    if (/audio_registrant_login|schema cache/i.test(error.message)) {
+      throw new Error(
+        'Registrant login service is not ready yet. Apply the latest Supabase access-control SQL migration first.',
+      );
+    }
+    throw new Error(error.message);
+  }
+  const payload = (data || {}) as Record<string, any>;
+  if (!payload.ok) {
+    return {
+      ok: false,
+      code: ((payload.code as AudioRegistrantAccessErrorCode) || 'INVALID'),
+    };
+  }
+  if (typeof payload.token !== 'string' || payload.token.length < 20) {
+    return { ok: false, code: 'INVALID' };
+  }
+  const course = normalizeAudioCourse(payload.course);
+  if (!course.id) {
+    return { ok: false, code: 'NO_COURSE' };
+  }
   return {
-    id,
-    registrationCode: code,
-    fullName: row.full_name,
-    email: row.email,
-    phone: row.phone,
-    organization: row.organization,
-    city: row.city,
-    courseInterest: row.course_interest,
-    notes: row.notes,
-    status: 'Active',
-    createdAt: new Date().toISOString(),
+    ok: true,
+    token: String(payload.token || ''),
+    expiresAt: payload.expiresAt || payload.expires_at || undefined,
+    registration: mapAudioRegistrationRow(payload.registration || {}),
+    course,
+  };
+}
+
+export async function fetchSupabaseAudioRegistrantSession(
+  token: string,
+): Promise<AudioRegistrantSessionResponse> {
+  const sb = requireSupabase();
+  if (!token || token.length < 20) return { ok: false, code: 'UNAUTHORIZED' };
+  const { data, error } = await sb.rpc('audio_registrant_me', { p_token: token });
+  if (error) {
+    if (/audio_registrant_me|schema cache/i.test(error.message)) {
+      return { ok: false, code: 'UNAUTHORIZED' };
+    }
+    throw new Error(error.message);
+  }
+  const payload = (data || {}) as Record<string, any>;
+  if (!payload.ok) {
+    return {
+      ok: false,
+      code: ((payload.code as AudioRegistrantAccessErrorCode) || 'UNAUTHORIZED'),
+    };
+  }
+  const course = normalizeAudioCourse(payload.course);
+  if (!course.id) {
+    return { ok: false, code: 'NO_COURSE' };
+  }
+  return {
+    ok: true,
+    registration: mapAudioRegistrationRow(payload.registration || {}),
+    course,
+  };
+}
+
+export async function logoutSupabaseAudioRegistrant(token: string): Promise<void> {
+  const sb = requireSupabase();
+  if (!token || token.length < 20) return;
+  try {
+    await sb.rpc('audio_registrant_logout', { p_token: token });
+  } catch {
+    // Local logout still proceeds even if the server call fails.
+  }
+}
+
+export async function notifySupabaseAudioRegistration(registrationId: string): Promise<void> {
+  if (!supabase || !registrationId) return;
+  try {
+    const { error } = await supabase.functions.invoke('notify-audio-registration', {
+      body: { registrationId },
+    });
+    if (error) {
+      console.warn('[notify-audio-registration] invoke failed:', error.message);
+    }
+  } catch (err) {
+    console.warn('[notify-audio-registration] invoke threw:', err);
+  }
+}
+
+export async function reviewSupabaseAudioRegistration(
+  id: string,
+  action: AudioRegistrantReviewAction,
+  options: { password?: string; courseId?: string; notes?: string } = {},
+): Promise<{ registration: AudioCourseRegistration; password?: string }> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_review_audio_registration', {
+    p_id: id,
+    p_action: action,
+    p_password: options.password?.trim() || null,
+    p_course_id: options.courseId?.trim() || null,
+    p_notes: typeof options.notes === 'string' ? options.notes : null,
+  });
+  if (error) {
+    if (/PASSWORD_TOO_SHORT/.test(error.message)) {
+      throw new Error('Password must be at least 6 characters long.');
+    }
+    if (/FORBIDDEN/.test(error.message)) {
+      throw new Error('You do not have permission to review audio course registrations.');
+    }
+    throw new Error(error.message);
+  }
+  const payload = (data || {}) as Record<string, any>;
+  if (!payload.ok) {
+    if (payload.code === 'NOT_FOUND') throw new Error('Registration not found.');
+    if (payload.code === 'COURSE_NOT_FOUND') throw new Error('Selected course was not found.');
+    if (payload.code === 'COURSE_REQUIRED') throw new Error('Please select a course before approving.');
+    if (payload.code === 'NOT_APPROVED') throw new Error('Registrant is not approved yet.');
+    throw new Error(String(payload.code || 'Unable to review registration.'));
+  }
+  return {
+    registration: mapAudioRegistrationRow(payload.registration || {}),
+    password: typeof payload.password === 'string' && payload.password ? payload.password : undefined,
   };
 }
 

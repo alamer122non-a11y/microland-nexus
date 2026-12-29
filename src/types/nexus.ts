@@ -291,6 +291,10 @@ export interface EventRegistration {
 
 export type AudioRegistrationStatus = 'Active' | 'Reviewed' | 'Archived';
 
+export type AudioApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export type AudioRegistrantReviewAction = 'approve' | 'reject' | 'reset_password';
+
 export interface AudioCourseRegistration {
   id: string;
   registrationCode: string;
@@ -299,12 +303,43 @@ export interface AudioCourseRegistration {
   phone: string;
   organization: string;
   city: string;
+  courseId: string;
   courseInterest: string;
   notes: string;
   status: AudioRegistrationStatus;
+  approvalStatus: AudioApprovalStatus;
+  approvedAt?: string;
+  approvedBy?: string;
+  passwordSetAt?: string;
+  hasPassword?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
+
+export type AudioRegistrantAccessErrorCode =
+  | 'INVALID'
+  | 'PENDING'
+  | 'REJECTED'
+  | 'UNAUTHORIZED'
+  | 'NO_COURSE';
+
+export type AudioRegistrantLoginResponse =
+  | {
+      ok: true;
+      token: string;
+      expiresAt?: string;
+      registration: AudioCourseRegistration;
+      course: AudioCourse;
+    }
+  | { ok: false; code: AudioRegistrantAccessErrorCode };
+
+export type AudioRegistrantSessionResponse =
+  | {
+      ok: true;
+      registration: AudioCourseRegistration;
+      course: AudioCourse;
+    }
+  | { ok: false; code: AudioRegistrantAccessErrorCode };
 
 export type OnlinePlatform = 'Google Meet' | 'Zoom';
 
@@ -687,6 +722,8 @@ export interface AudioCourse {
   entityAr: string;
   totalDurationLabel: string;
   episodes: AudioEpisode[];
+  /** Populated on the public catalog metadata (episodes are hidden until approved login). */
+  episodeCount?: number;
   /** Course-level media shown inside the audio courses studio (videos, PowerPoint/PDF ...). */
   videoUrl?: string;
   slidesUrl?: string;

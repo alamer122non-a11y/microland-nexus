@@ -8,8 +8,11 @@ import {
   seedInitialDataToFirestore,
 } from '../services/firestoreService';
 import {
+  fetchAudioRegistrantSessionApi,
   fetchServerPublicPortal,
+  loginAudioRegistrantApi,
   loginStaffApi,
+  logoutAudioRegistrantApi,
   submitFirstAdminBootstrap,
   type StaffUserSession,
 } from '../services/cmsApiService';
@@ -27,6 +30,7 @@ import type {
   AdminRole,
   AudioCourse,
   AudioCourseRegistration,
+  AudioRegistrantLoginResponse,
   CorporateEvent,
   CorporateProject,
   DomainItem,
@@ -83,7 +87,11 @@ interface AppContextValue {
   loadError: string | null;
   refreshPortalData: () => Promise<void>;
   audioAccessRegistration: AudioCourseRegistration | null;
-  setAudioAccessRegistration: (reg: AudioCourseRegistration | null) => void;
+  audioAccessCourse: AudioCourse | null;
+  audioRegistrantToken: string | null;
+  audioSessionLoading: boolean;
+  loginAudioRegistrant: (identifier: string, password: string) => Promise<AudioRegistrantLoginResponse>;
+  logoutAudioRegistrant: () => Promise<void>;
   onlineCourses: OnlineCourse[];
   groupEntities: MicroLandGroupEntity[];
   audioCourses: AudioCourse[];
@@ -94,6 +102,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null);
 
 const LANG_STORAGE_KEY = 'microland-lang';
+const AUDIO_REGISTRANT_TOKEN_KEY = 'microland-audio-registrant-token';
 
 function readStoredLanguage(): Language {
   try {
@@ -103,6 +112,27 @@ function readStoredLanguage(): Language {
     // Storage may be unavailable in private browsing contexts.
   }
   return 'ar';
+}
+
+function readStoredAudioToken(): string | null {
+  try {
+    const saved = window.localStorage.getItem(AUDIO_REGISTRANT_TOKEN_KEY);
+    return saved && saved.length >= 20 ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAudioToken(token: string | null) {
+  try {
+    if (token) {
+      window.localStorage.setItem(AUDIO_REGISTRANT_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUDIO_REGISTRANT_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage failures.
+  }
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -131,6 +161,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [esportsProfile, setEsportsProfile] = useState<EsportsProfile>(EMPTY_ESPORTS_PROFILE);
   const [esportsEntities, setEsportsEntities] = useState<EsportsEntityItem[]>([]);
   const [audioAccessRegistration, setAudioAccessRegistration] = useState<AudioCourseRegistration | null>(null);
+  const [audioAccessCourse, setAudioAccessCourse] = useState<AudioCourse | null>(null);
+  const [audioRegistrantToken, setAudioRegistrantToken] = useState<string | null>(null);
+  const [audioSessionLoading, setAudioSessionLoading] = useState(true);
   const [onlineCourses, setOnlineCourses] = useState<OnlineCourse[]>([]);
   const [groupEntities, setGroupEntities] = useState<MicroLandGroupEntity[]>([]);
   const [audioCourses, setAudioCourses] = useState<AudioCourse[]>([]);
@@ -267,6 +300,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshPortalData();
   }, [refreshPortalData]);
+
+  // Restore an approved audio registrant session (token stored locally after supervisor-issued login).
+  useEffect(() => {
+    let cancelled = false;
+    const storedToken = readStoredAudioToken();
+    if (!storedToken) {
+      setAudioSessionLoading(false);
+      return;
+    }
+    const restore = async () => {
+      try {
+        const res = await fetchAudioRegistrantSessionApi(storedToken);
+        if (cancelled || !mountedRef.current) return;
+        if (res.ok) {
+          setAudioRegistrantToken(storedToken);
+          setAudioAccessRegistration(res.registration);
+          setAudioAccessCourse(res.course);
+        } else {
+          writeStoredAudioToken(null);
+          setAudioRegistrantToken(null);
+          setAudioAccessRegistration(null);
+          setAudioAccessCourse(null);
+        }
+      } catch {
+        if (!cancelled && mountedRef.current) {
+          // Keep the stored token on transient network errors; it can be retried on next visit.
+        }
+      } finally {
+        if (!cancelled && mountedRef.current) setAudioSessionLoading(false);
+      }
+    };
+    void restore();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const loginAudioRegistrant = useCallback(async (identifier: string, password: string) => {
+    const res = await loginAudioRegistrantApi(identifier, password);
+    if (res.ok) {
+      writeStoredAudioToken(res.token);
+      setAudioRegistrantToken(res.token);
+      setAudioAccessRegistration(res.registration);
+      setAudioAccessCourse(res.course);
+    }
+    return res;
+  }, []);
+
+  const logoutAudioRegistrant = useCallback(async () => {
+    const token = audioRegistrantToken;
+    writeStoredAudioToken(null);
+    setAudioRegistrantToken(null);
+    setAudioAccessRegistration(null);
+    setAudioAccessCourse(null);
+    if (token) {
+      try {
+        await logoutAudioRegistrantApi(token);
+      } catch {
+        // Local logout succeeded even if the network call failed.
+      }
+    }
+  }, [audioRegistrantToken]);
 
   useEffect(() => {
     if (isSupabaseConfigured && supabase) {
@@ -446,7 +541,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadError,
         refreshPortalData,
         audioAccessRegistration,
-        setAudioAccessRegistration,
+        audioAccessCourse,
+        audioRegistrantToken,
+        audioSessionLoading,
+        loginAudioRegistrant,
+        logoutAudioRegistrant,
         onlineCourses,
         groupEntities,
         audioCourses,

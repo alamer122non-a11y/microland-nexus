@@ -51,6 +51,14 @@ export function isPdfUrl(url: string): boolean {
   return getUrlExtension(url) === 'pdf' || /\.pdf(?:[?#]|$)/i.test(url || '');
 }
 
+/**
+ * Registrants may download PDF files only. Videos, PowerPoint presentations
+ * and external download links are view-only inside the studio.
+ */
+export function isCourseResourceDownloadAllowed(kind: CourseResourceKind): boolean {
+  return kind === 'pdf';
+}
+
 export function isPowerPointUrl(url: string): boolean {
   const ext = getUrlExtension(url);
   return ext === 'ppt' || ext === 'pptx' || /\.(?:pptx?)(?:[?#]|$)/i.test(url || '');

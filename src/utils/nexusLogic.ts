@@ -854,6 +854,7 @@ export function buildAudioRegistrationsCsv(
     organization?: string;
     courseInterest: string;
     status: string;
+    approvalStatus?: string;
     notes?: string;
     createdAt?: string;
   }>,
@@ -867,6 +868,7 @@ export function buildAudioRegistrationsCsv(
     'Organization',
     'Course Interest',
     'Status',
+    'Approval Status',
     'Notes',
     'Created At',
   ];
@@ -880,6 +882,7 @@ export function buildAudioRegistrationsCsv(
       r.organization || '',
       r.courseInterest,
       r.status,
+      r.approvalStatus || '',
       r.notes || '',
       r.createdAt || '',
     ]
@@ -1106,8 +1109,16 @@ export const audioCourseRegistrationSchema = z.object({
   phone: z.string().trim().min(5).max(40),
   organization: z.string().trim().max(160).optional().default(''),
   city: z.string().trim().max(120).optional().default(''),
+  courseId: z.string().trim().min(1).max(160),
   courseInterest: z.string().trim().min(2).max(160),
   notes: z.string().trim().max(1000).optional().default(''),
+});
+
+export const AUDIO_REGISTRANT_PASSWORD_MIN_LENGTH = 6;
+
+export const audioRegistrantLoginSchema = z.object({
+  identifier: z.string().trim().min(3).max(160),
+  password: z.string().min(1).max(128),
 });
 
 export function sanitizeMeetingUrl(url: string | undefined | null): string {

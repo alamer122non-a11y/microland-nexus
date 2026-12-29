@@ -20,6 +20,7 @@ import {
   createStaffAdminAccount,
   createStaffSessionToken,
   getAchievementById,
+  getAudioRegistrantSession,
   getEsportsProfile,
   getEventById,
   getLeadershipProfile,
@@ -34,6 +35,8 @@ import {
   listAllSpeakers,
   listAllSponsors,
   listAudioCourseRegistrations,
+  listAudioCourses,
+  loginAudioRegistrant,
   listContactMessages,
   listEsportsEntities,
   listEventRegistrations,
@@ -44,8 +47,10 @@ import {
   listOnlineCourses,
   listPressCoverage,
   listTeamMembers,
+  logoutAudioRegistrant,
   recordActivityLog,
   resolveGoogleAdminRole,
+  reviewAudioCourseRegistration,
   saveEsportsProfile,
   saveLeadershipProfile,
   setBlobValue,
@@ -82,6 +87,7 @@ import {
 } from './server/adminDb.ts';
 import {
   audioCourseRegistrationSchema,
+  audioRegistrantLoginSchema,
   buildRegistrationsCsv,
   canAccessSection,
   canAccessTrack,
@@ -306,8 +312,38 @@ async function startServer() {
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid audio course registration.' });
     }
-    const created = createAudioCourseRegistration(parsed.data);
-    res.status(201).json({ registration: created });
+    try {
+      const created = createAudioCourseRegistration(parsed.data);
+      res.status(201).json({ registration: created });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to submit audio course registration.';
+      if (message === 'AUDIO_COURSE_NOT_FOUND') {
+        return res.status(404).json({ error: 'Selected audio course was not found.' });
+      }
+      if (message === 'EMAIL_ALREADY_REGISTERED') {
+        return res.status(409).json({
+          error: 'This email is already registered for this course. Please sign in or contact the supervisor.',
+        });
+      }
+      res.status(500).json({ error: 'Unable to submit audio course registration.' });
+    }
+  });
+
+  app.post('/api/public/audio-courses/login', loginLimiter, (req, res) => {
+    const parsed = audioRegistrantLoginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.json({ ok: false, code: 'INVALID' });
+    }
+    res.json(loginAudioRegistrant(parsed.data.identifier, parsed.data.password));
+  });
+
+  app.post('/api/public/audio-courses/session', (req, res) => {
+    res.json(getAudioRegistrantSession(String(req.body?.token || '')));
+  });
+
+  app.post('/api/public/audio-courses/logout', (req, res) => {
+    logoutAudioRegistrant(String(req.body?.token || ''));
+    res.json({ ok: true });
   });
 
   app.post('/api/public/online-courses/register', (req, res) => {
@@ -498,6 +534,7 @@ async function startServer() {
     const snap = getPublicPortalSnapshot();
     res.json({
       ...snap,
+      audioCourses: canAccessSection(staff.role, 'audio_courses') ? listAudioCourses() : [],
       events: listEvents(true),
       news: listNews(true),
       media: listMediaAssets(),
@@ -752,6 +789,40 @@ async function startServer() {
     res.json({ registration: updated });
   });
 
+  app.post('/api/cms/audio-courses/registrations/:id/review', async (req, res) => {
+    const staff = await resolveAuthenticatedStaff(req);
+    if (!staff) return res.status(401).json({ error: 'Unauthorized' });
+    if (!canAccessSection(staff.role, 'audio_registrations')) {
+      return res.status(403).json({ error: 'Admin permissions required.' });
+    }
+    const action = String(req.body?.action || '');
+    if (!['approve', 'reject', 'reset_password'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid review action.' });
+    }
+    try {
+      const result = reviewAudioCourseRegistration(
+        req.params.id,
+        action as 'approve' | 'reject' | 'reset_password',
+        {
+          password: typeof req.body?.password === 'string' ? req.body.password : undefined,
+          courseId: typeof req.body?.courseId === 'string' ? req.body.courseId : undefined,
+          notes: typeof req.body?.notes === 'string' ? req.body.notes.slice(0, 1000) : undefined,
+        },
+        staff,
+      );
+      if (!result) return res.status(404).json({ error: 'Registration not found.' });
+      res.json(result);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      if (message === 'PASSWORD_TOO_SHORT') return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+      if (message === 'PASSWORD_TOO_LONG') return res.status(400).json({ error: 'Password is too long.' });
+      if (message === 'COURSE_REQUIRED') return res.status(400).json({ error: 'Please select a course before approving.' });
+      if (message === 'COURSE_NOT_FOUND') return res.status(400).json({ error: 'Selected course was not found.' });
+      if (message === 'NOT_APPROVED') return res.status(400).json({ error: 'Registrant is not approved yet.' });
+      res.status(500).json({ error: 'Unable to review registration.' });
+    }
+  });
+
   app.delete('/api/cms/audio-courses/registrations/:id', async (req, res) => {
     const staff = await resolveAuthenticatedStaff(req);
     if (!staff) return res.status(401).json({ error: 'Unauthorized' });
@@ -779,6 +850,7 @@ async function startServer() {
       'Course Track',
       'Notes',
       'Status',
+      'Approval Status',
       'Registered At',
     ];
     const lines = rows.map((r) =>
@@ -792,6 +864,7 @@ async function startServer() {
         r.courseInterest,
         r.notes,
         r.status,
+        r.approvalStatus,
         r.createdAt || '',
       ]
         .map(neutralizeCsvCell)

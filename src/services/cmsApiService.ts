@@ -18,8 +18,13 @@ import {
   deleteSupabaseStaffUser,
   deleteSupabaseTeamMember,
   fetchSupabaseAdminWorkspace,
+  fetchSupabaseAudioRegistrantSession,
   fetchSupabasePublicPortal,
+  loginSupabaseAudioRegistrant,
   loginSupabaseStaff,
+  logoutSupabaseAudioRegistrant,
+  notifySupabaseAudioRegistration,
+  reviewSupabaseAudioRegistration,
   saveSupabaseAchievement,
   saveSupabaseBlob,
   saveSupabaseEsportsEntity,
@@ -52,6 +57,9 @@ import type {
   AdminRoleRecord,
   AudioCourse,
   AudioCourseRegistration,
+  AudioRegistrantLoginResponse,
+  AudioRegistrantReviewAction,
+  AudioRegistrantSessionResponse,
   AudioRegistrationStatus,
   AuditLog,
   ContactMessage,
@@ -529,15 +537,64 @@ export async function submitPublicAudioCourseRegistrationApi(payload: {
   phone: string;
   organization?: string;
   city?: string;
+  courseId: string;
   courseInterest: string;
   notes?: string;
 }): Promise<AudioCourseRegistration> {
-  if (isSupabaseConfigured) return submitSupabaseAudioRegistration(payload);
+  if (isSupabaseConfigured) {
+    const saved = await submitSupabaseAudioRegistration(payload);
+    void notifySupabaseAudioRegistration(saved.id);
+    return saved;
+  }
   const res = await apiJson<{ registration: AudioCourseRegistration }>('/api/public/audio-courses/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
   return res.registration;
+}
+
+export async function loginAudioRegistrantApi(
+  identifier: string,
+  password: string,
+): Promise<AudioRegistrantLoginResponse> {
+  if (isSupabaseConfigured) return loginSupabaseAudioRegistrant(identifier, password);
+  return apiJson<AudioRegistrantLoginResponse>('/api/public/audio-courses/login', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  });
+}
+
+export async function fetchAudioRegistrantSessionApi(
+  token: string,
+): Promise<AudioRegistrantSessionResponse> {
+  if (isSupabaseConfigured) return fetchSupabaseAudioRegistrantSession(token);
+  return apiJson<AudioRegistrantSessionResponse>('/api/public/audio-courses/session', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function logoutAudioRegistrantApi(token: string): Promise<void> {
+  if (isSupabaseConfigured) return logoutSupabaseAudioRegistrant(token);
+  await apiJson<{ ok: boolean }>('/api/public/audio-courses/logout', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function reviewCmsAudioRegistrationApi(
+  id: string,
+  action: AudioRegistrantReviewAction,
+  options: { password?: string; courseId?: string; notes?: string },
+  staffToken: string | null,
+): Promise<{ registration: AudioCourseRegistration; password?: string }> {
+  if (isSupabaseConfigured) return reviewSupabaseAudioRegistration(id, action, options);
+  const res = await apiJson<{ registration: AudioCourseRegistration; password?: string }>(
+    `/api/cms/audio-courses/registrations/${encodeURIComponent(id)}/review`,
+    { method: 'POST', body: JSON.stringify({ action, ...options }) },
+    staffToken,
+  );
+  return res;
 }
 
 export async function updateCmsAudioRegistrationApi(

@@ -498,14 +498,36 @@ CREATE TABLE IF NOT EXISTS public.audio_course_registrations (
   phone TEXT NOT NULL,
   organization TEXT DEFAULT '',
   city TEXT DEFAULT '',
+  course_id TEXT,
   course_interest TEXT NOT NULL,
   notes TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Reviewed', 'Archived')),
+  approval_status TEXT NOT NULL DEFAULT 'Pending' CHECK (approval_status IN ('Pending', 'Approved', 'Rejected')),
+  approved_at TIMESTAMPTZ,
+  approved_by TEXT,
+  password_set_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   deleted_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_audio_regs_created ON public.audio_course_registrations(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audio_regs_course ON public.audio_course_registrations(course_id);
+CREATE INDEX IF NOT EXISTS idx_audio_regs_approval ON public.audio_course_registrations(approval_status);
+
+CREATE TABLE IF NOT EXISTS public.audio_registrant_credentials (
+  registration_id TEXT PRIMARY KEY REFERENCES public.audio_course_registrations(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.audio_registrant_sessions (
+  token_hash TEXT PRIMARY KEY,
+  registration_id TEXT NOT NULL REFERENCES public.audio_course_registrations(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_audio_reg_sessions_reg ON public.audio_registrant_sessions(registration_id);
+CREATE INDEX IF NOT EXISTS idx_audio_reg_sessions_expires ON public.audio_registrant_sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS public.online_course_registrations (
   id TEXT PRIMARY KEY,
@@ -977,13 +999,17 @@ BEGIN
     'event_media', 'news', 'leadership_profiles', 'achievements', 'team_members',
     'press_coverage', 'esports_profile', 'esports_entities', 'online_courses',
     'online_course_rooms', 'event_registrations', 'contact_messages', 'subscribers',
-    'audio_course_registrations', 'online_course_registrations', 'admin_activity_logs'
+    'audio_course_registrations', 'audio_registrant_credentials', 'audio_registrant_sessions',
+    'online_course_registrations', 'admin_activity_logs'
   ]
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', t);
   END LOOP;
 END;
 $$;
+
+REVOKE ALL ON TABLE public.audio_registrant_credentials FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.audio_registrant_sessions FROM PUBLIC, anon, authenticated;
 
 -- Governance Tables (Super Admin ONLY for writes; Active Admin read on roles)
 DROP POLICY IF EXISTS p_roles_read ON public.admin_roles;
@@ -1008,7 +1034,8 @@ CREATE POLICY p_logs_insert ON public.admin_activity_logs FOR INSERT WITH CHECK 
 
 -- Blobs & Taxonomies
 DROP POLICY IF EXISTS p_blobs_public_read ON public.cms_blobs;
-CREATE POLICY p_blobs_public_read ON public.cms_blobs FOR SELECT USING (TRUE);
+CREATE POLICY p_blobs_public_read ON public.cms_blobs FOR SELECT
+  USING (key <> 'audio_courses' OR public.is_active_admin());
 DROP POLICY IF EXISTS p_blobs_admin_write ON public.cms_blobs;
 CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
   USING (
@@ -1211,9 +1238,8 @@ DROP POLICY IF EXISTS p_subscribers_admin_read ON public.subscribers;
 CREATE POLICY p_subscribers_admin_read ON public.subscribers FOR SELECT
   USING (public.is_active_admin());
 
+-- Public enrollment goes through the SECURITY DEFINER RPC public.register_audio_course().
 DROP POLICY IF EXISTS p_audio_regs_public_insert ON public.audio_course_registrations;
-CREATE POLICY p_audio_regs_public_insert ON public.audio_course_registrations FOR INSERT
-  WITH CHECK (status = 'Active' AND length(trim(full_name)) >= 2 AND email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$');
 DROP POLICY IF EXISTS p_audio_regs_admin ON public.audio_course_registrations;
 DROP POLICY IF EXISTS p_audio_regs_admin_read ON public.audio_course_registrations;
 CREATE POLICY p_audio_regs_admin_read ON public.audio_course_registrations FOR SELECT
@@ -1527,3 +1553,594 @@ INSERT INTO public.online_course_rooms (course_id, meeting_url, meeting_passcode
 -- ============================================================================
 INSERT INTO public.cms_blobs (key, value_json) VALUES ('group_entities', '[{"id":"entity-microland-edu-org","code":"01","sector":"education","trackId":"micro_land_group","tracks":["micro_land_group","micro_land_conferences"],"nameAr":"منظمة مايكرولاند للتعليم والتعليم الرقمي المستدام","nameEn":"MicroLand Organization for Education & Sustainable Digital Learning","legalFormAr":"منظمة تعليمية متخصصة","legalFormEn":"Specialized Education Organization","sectorLabelAr":"التعليم والتدريب الرقمي","sectorLabelEn":"Education & Digital Learning","summaryAr":"منظمة غير ربحية وتنموية تركز على نشر ثقافة التعليم الرقمي المستدام، وبناء المناهج التقنية الميسرة، ومبادرات محو الأمية الرقمية وتأهيل الشباب والطلاب.","summaryEn":"Dedicated educational organization advancing sustainable digital learning ecosystems, accessible technical curricula, and youth digital literacy programs.","mandatesAr":["إعداد وتطوير برامج التعليم الرقمي المستدام والمنصات التفاعلية والمسموعة.","تنفيذ الملتقيات العلمية والورش المجانية للطلاب والباحثين والمؤسسات.","بناء شراكات أكاديمية مع الجامعات ومراكز البحث لتقليص الفجوة الرقمية."],"mandatesEn":["Designing sustainable digital learning curricula, audio courses, and interactive portals.","Delivering free academic workshops and scientific forums for students and researchers.","Forging academic partnerships with universities to bridge the digital skills gap."],"primaryRoute":"/audio-courses","ctaLabelAr":"استكشاف البرامج التعليمية","ctaLabelEn":"Explore Educational Programs","logoUrl":"/media/entities/education/logo.png","logoAltUrl":"/media/entities/education/logo-alt.png"},{"id":"entity-goldland-development","code":"02","sector":"education","trackId":"micro_land_group","tracks":["micro_land_group","micro_land_conferences"],"nameAr":"منظمة قولد لاند للتنمية","nameEn":"GoldLand Organization for Development","legalFormAr":"منظمة تنموية ومجتمعية","legalFormEn":"Development & Community Organization","sectorLabelAr":"التنمية البشرية والمجتمعية","sectorLabelEn":"Human & Community Development","summaryAr":"الذراع التنموي للمجموعة المعني ببرامج التنمية المستدامة، وتمكين المجتمعات المحلية، وإعادة تأهيل الكوادر والمرافق في الولايات والمدن السودانية.","summaryEn":"The Group development arm dedicated to sustainable community resilience, vocational empowerment, and regional capacity-building initiatives.","mandatesAr":["تنفيذ مبادرات التنمية البشرية وتمكين الشباب والمرأة في الولايات والمحليات.","تنسيق شراكات إعادة الإعمار والتأهيل المهني مع المجالس والجهات الرسمية.","رعاية المبادرات الثقافية والاجتماعية والمشاريع التنموية في دنقلا والخرطوم."],"mandatesEn":["Implementing youth and women empowerment initiatives across states and localities.","Coordinating vocational rehabilitation partnerships with public development councils.","Supporting cultural, media, and community projects in Khartoum and Dongola."],"primaryRoute":"/projects","ctaLabelAr":"مشاريع التنمية والشراكات","ctaLabelEn":"Development Projects","logoUrl":"/media/entities/goldland/logo.png","posterUrl":"/media/entities/goldland/poster.jpg","visionAr":"مجتمعات منتجة وممكنة، تتمتع بفرص التنمية المستدامة والعدالة في الوصول إلى المعرفة والخدمات والموارد.","visionEn":"Productive, empowered communities enjoying sustainable development opportunities and equitable access to knowledge, services, and resources.","missionAr":"العمل على تمكين المجتمعات وتطوير قراراتها الاقتصادية والاجتماعية والتعليمية، من خلال المبادرات التنموية والبرامج الإنسانية والشراكات الفاعلة.","missionEn":"Empowering communities and strengthening their economic, social, and educational decisions through development initiatives, humanitarian programs, and effective partnerships.","goalsAr":["تعزيز التنمية المجتمعية المستدامة.","تمكين الشباب والمرأة اقتصادياً واجتماعياً.","دعم التعليم والتدريب وبناء القدرات.","تعزيز الأمن الغذائي والمشروعات الإنتاجية.","تعزيز المواطنة البيئية والصحية والإنسانية.","تنفيذ برامج الإصحاح والتنمية المستدامة.","بناء شراكات مع المؤسسات الوطنية والدولية."],"goalsEn":["Promoting sustainable community development.","Empowering youth and women economically and socially.","Supporting education, training, and capacity building.","Strengthening food security and productive enterprises.","Advancing environmental, health, and humanitarian citizenship.","Implementing sanitation and sustainable development programs.","Building partnerships with national and international institutions."]},{"id":"entity-microland-tech-drones-ai","code":"03","sector":"technology","trackId":"micro_land_conferences","tracks":["micro_land_group","micro_land_conferences"],"nameAr":"شركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي للاستثمار","nameEn":"MicroLand Digital Transformation, Drones & AI Investment Co.","legalFormAr":"شركة تقنية واستثمارية","legalFormEn":"Technology & Investment Company","sectorLabelAr":"التحول الرقمي والدرون والذكاء الاصطناعي","sectorLabelEn":"Digital Transformation, Drones & AI","summaryAr":"الشركة الرائدة ضمن المجموعة في حلول التحول الرقمي للمؤسسات، والاستخدامات السلمية لطائرات الدرون في الزراعة والمسح الهندسي، وتطبيقات الذكاء الاصطناعي والاستثمار التقني.","summaryEn":"Flagship enterprise technology & investment company delivering institutional digital transformation, peaceful civil drone solutions, and applied AI investments.","mandatesAr":["تصميم منظومات التحول الرقمي، اللوحات الذكية، والأتمتة المؤسسية للوزارات والشركات.","تطوير وتوطين الاستخدامات السلمية لطائرات الدرون في الزراعة الذكية والطوارئ والمساحة.","قيادة المؤتمرات العلمية المتخصصة في الدرون والذكاء الاصطناعي والأمن السيبراني."],"mandatesEn":["Building enterprise digital transformation, smart executive dashboards, and automation systems.","Advancing peaceful civil drone technology for precision agriculture and engineering surveys.","Leading scientific conferences on drones, applied AI, and cybersecurity resilience."],"primaryRoute":"/conferences","ctaLabelAr":"مؤتمرات الدرون والتحول الرقمي","ctaLabelEn":"Drones & Digital Conferences","featuredSpan":true,"logoUrl":"/media/entities/digital-drones/logo.png","posterUrl":"/media/entities/digital-drones/poster.jpg","visionAr":"الريادة في تقديم حلول التحول الرقمي وتقنيات الطائرات بدون طيار والذكاء الاصطناعي، لبناء مستقبل أكثر ذكاءً وكفاءة واستدامة.","visionEn":"Leading in digital transformation, unmanned aerial systems, and artificial intelligence solutions to build a smarter, more efficient, and sustainable future.","missionAr":"تطوير وتوظيف التقنيات الرقمية والطائرات بدون طيار والذكاء الاصطناعي والاستشعار عن بعد، لتقديم حلول مبتكرة في مجالات التنمية والإنتاج والخدمات وإدارة الموارد.","missionEn":"Developing and applying digital technologies, drones, AI, and remote sensing to deliver innovative solutions in development, production, services, and resource management.","goalsAr":["تقديم حلول التحول الرقمي للمؤسسات والقطاعات المختلفة.","تطوير خدمات الطائرات بدون طيار وتطبيقاتها المدنية والتنموية.","توظيف الذكاء الاصطناعي والاستشعار عن بعد وتطبيقاته.","تقديم خدمات المسح الجوي والتصوير والخرائط الرقمية.","تنفيذ حلول الزراعة الذكية وحماية الموارد الطبيعية.","تنفيذ برامج التدريب والتأهيل في تقنيات الدرون.","تطوير التقنيات والمنصات والحلول الذكية."],"goalsEn":["Delivering digital transformation solutions for institutions and diverse sectors.","Advancing drone services and their civil and development applications.","Applying artificial intelligence and remote sensing technologies.","Providing aerial survey, imaging, and digital mapping services.","Implementing smart agriculture and natural resource protection solutions.","Delivering training and qualification programs in drone technologies.","Developing smart technologies, platforms, and solutions."]},{"id":"entity-sudanese-esports-investment","code":"04","sector":"sports","trackId":"sudan_esports","tracks":["micro_land_group","sudan_esports"],"nameAr":"الشركة السودانية للرياضات الإلكترونية والاستثمار الرياضي","nameEn":"Sudanese Company for Esports & Sports Investment","legalFormAr":"شركة استثمار رياضي ورقمي","legalFormEn":"Sports & Esports Investment Company","sectorLabelAr":"الاستثمار الرياضي والرياضات الإلكترونية","sectorLabelEn":"Esports & Sports Investment","summaryAr":"كيان استثماري متخصص في تطوير صناعة الرياضات الإلكترونية والبنية التحتية للبطولات والرعايات وإدارة المشاريع الرياضية الاقتصادية.","summaryEn":"Commercial investment arm structuring esports leagues, arena infrastructure, sponsorships, and sustainable sports economy ventures.","mandatesAr":["تطوير نماذج الاستثمار والرعاية التسويقية للبطولات والمهرجانات الكبرى.","إدارة الأصول والمنصات الرقمية للبطولات التنافسية واستقطاب الشركاء.","ربط القطاع الخاص والمؤسسات بالفعاليات الرياضية والرقمية الواعدة."],"mandatesEn":["Structuring commercial sponsorships and investment portfolios for major tournaments.","Operating competitive league platforms and institutional partner activations.","Connecting private enterprise partners with youth sports and gaming ecosystems."],"primaryRoute":"/academy","ctaLabelAr":"ملف الاستثمار والبطولات","ctaLabelEn":"Investment & Leagues","logoUrl":"/media/entities/sudanese-esports/logo.png","posterUrl":"/media/entities/sudanese-esports/poster.jpg","visionAr":"الريادة في صناعة الاستثمار الرياضي والرياضات الإلكترونية، وبناء اقتصاد رياضي سوداني منافس إقليمياً ودولياً.","visionEn":"Leading the sports investment and esports industry and building a Sudanese sports economy competitive regionally and internationally.","missionAr":"تطوير صناعة الرياضة والرياضات الإلكترونية من خلال الاستثمار والابتكار والتحول الرقمي، واكتشاف المواهب، وتوفير بيئة احترافية تدعم الإنتاج الرياضي وتفتح آفاقاً اقتصادية جديدة.","missionEn":"Developing the sports and esports industry through investment, innovation, and digital transformation, discovering talent, and providing a professional environment that supports sports production and opens new economic horizons.","goalsAr":["تطوير قطاع الرياضات الإلكترونية في السودان.","استقطاب وتنظيم الاستثمارات الرياضية.","إنشاء وإدارة المنشآت والمراكز والأكاديميات الرياضية.","تنظيم البطولات والدورات والملتقيات الرياضية.","اكتشاف ورعاية المواهب الرياضية والإلكترونية.","تطوير منصات المحتوى والألعاب الرقمية.","بناء شراكات مع الاتحادات والمؤسسات والشركات المحلية."],"goalsEn":["Developing the esports sector in Sudan.","Attracting and organizing sports investments.","Establishing and managing sports facilities, centers, and academies.","Organizing tournaments, courses, and sports forums.","Discovering and nurturing athletic and esports talent.","Developing digital content and gaming platforms.","Building partnerships with federations, institutions, and local companies."]},{"id":"entity-microland-sports-academy","code":"05","sector":"sports","trackId":"sudan_esports","tracks":["micro_land_group","sudan_esports"],"nameAr":"أكاديمية مايكرولاند للتدريب الرياضي والرياضة الإلكترونية","nameEn":"MicroLand Academy for Sports & Esports Training","legalFormAr":"أكاديمية تدريب وتأهيل","legalFormEn":"Sports & Esports Academy","sectorLabelAr":"التدريب الرياضي وتأهيل الأبطال","sectorLabelEn":"Athletic & Esports Coaching","summaryAr":"أكاديمية متخصصة في اكتشاف وتدريب وتأهيل المواهب الرياضية والإلكترونية، ورفع الجاهزية الذهنية والبدنية والانضباط التنافسي للاعبين والمدربين.","summaryEn":"Dedicated training academy scouting and coaching sports and esports athletes under structured physical, cognitive, and tactical curricula.","mandatesAr":["إعداد وتنفيذ برامج تدريب اللاعبين والمدربين وفق معايير تنافسية حديثة.","تأهيل فرق الناشئين والمواهب الجامعية للمشاركة في البطولات الرسمية.","دمج المهارات التكتيكية مع التوعية بالصحة النفسية والبدنية للرياضيين."],"mandatesEn":["Delivering structured coaching tracks for competitive players and team managers.","Developing youth and collegiate rosters for national and regional competitions.","Integrating tactical gaming mastery with physical wellness and sports discipline."],"primaryRoute":"/academy","ctaLabelAr":"برامج الأكاديمية","ctaLabelEn":"Academy Programs","logoUrl":"/media/entities/sports-academy/logo.png"},{"id":"entity-microland-sports-club","code":"06","sector":"sports","trackId":"sudan_esports","tracks":["micro_land_group","sudan_esports"],"nameAr":"نادي مايكرولاند للرياضة البدنية والرياضة الإلكترونية","nameEn":"MicroLand Club for Physical Sports & Esports","legalFormAr":"نادي رياضي وتنافسي","legalFormEn":"Physical & Esports Club","sectorLabelAr":"الرياضة البدنية والأنشطة التنافسية","sectorLabelEn":"Physical & Competitive Club","summaryAr":"نادي رياضي يجمع بين الأنشطة البدنية واللياقة والرياضات التنافسية الإلكترونية في بيئة شبابية متوازنة تنظم المنافسات والمهرجانات والفرق المعتمدة.","summaryEn":"Dynamic multi-discipline club uniting physical athletic teams, fitness programs, and official esports competition rosters.","mandatesAr":["تشكيل وإدارة الفرق التنافسية في الرياضات البدنية والرياضات الإلكترونية.","تنظيم البطولات الداخلية والمهرجانات الجماهيرية في الخرطوم والولايات.","توفير بيئة نادٍ متوازنة تعزز الروح الرياضية والتنافس الشريف."],"mandatesEn":["Managing active rosters across both physical athletics and competitive esports titles.","Hosting community festivals, league fixtures, and youth tournaments.","Promoting balanced athletic fitness, sportsmanship, and teamwork."],"primaryRoute":"/academy","ctaLabelAr":"دخول صفحة النادي","ctaLabelEn":"Visit Club Hub","logoUrl":"/media/entities/sports-club/logo.png"},{"id":"entity-qasr-alnada-commerce","code":"07","sector":"commerce","trackId":"micro_land_group","tracks":["micro_land_group","micro_land_conferences"],"nameAr":"أعمال قصر الندى التجارية","nameEn":"Qasr Al-Nada Commercial Works","legalFormAr":"نشاط تجاري وتنفيذي","legalFormEn":"Commercial Works & Logistics","sectorLabelAr":"الأعمال التجارية والتجهيزات","sectorLabelEn":"Commerce, Supply & Event Logistics","summaryAr":"الذراع التجاري الداعم لمجموعة مايكرولاند في التوريدات التقنية والتجهيزات المكتبية والمشاريع المشتركة في دنقلا والولاية الشمالية والخرطوم.","summaryEn":"Group commercial arm supporting hardware supply, institutional procurement, exhibition logistics, and regional partnerships across Northern State and Khartoum.","mandatesAr":["توريد الأجهزة والتجهيزات التقنية والمكتبية للمشاريع والمراكز التدريبية.","تنفيذ الشراكات اللوجستية والتدريبية الميدانية بالولاية الشمالية ودنقلا.","دعم المعارض التجارية والتقنية والأنشطة الاستثمارية للمجموعة."],"mandatesEn":["Managing institutional procurement and technology hardware supply chains.","Co-executing regional training and commercial partnerships in Dongola & Northern State.","Supporting exhibition operations, booths, and group commercial ventures."],"primaryRoute":"/partners","ctaLabelAr":"الشراكات والأعمال التجارية","ctaLabelEn":"Commercial Partnerships","logoUrl":"/media/entities/qasr-alnada/logo.png","posterUrl":"/media/entities/qasr-alnada/poster.jpg","visionAr":"أن تكون علامة تجارية رائدة في مجال الأعمال التجارية والاستثمار والخدمات، والمساهمة في تنشيط الحركة الاقتصادية وبناء علاقات تجارية مستدامة.","visionEn":"To be a leading commercial, investment, and services brand, contributing to economic vitality and building sustainable business relationships.","missionAr":"تقديم خدمات تجارية واستثمارية متكاملة تقوم على الجودة والثقة والابتكار، وتوفير حلول فعالة تلبي احتياجات الأسواق والعملاء، وتدعم نمو الأعمال والشراكات الاقتصادية.","missionEn":"Providing integrated commercial and investment services built on quality, trust, and innovation, delivering effective solutions that meet market and customer needs and support business growth and economic partnerships.","goalsAr":["تنمية وتوسيع الأنشطة التجارية والاستثمارية.","تطوير خدمات التجارة والتوريد والتجزئة.","بناء شراكات مع الموردين والمستثمرين والعملاء.","استقطاب فرص العمل والمشروعات الجديدة.","تعزيز القدرة التنافسية والتسويق الرقمي.","توفير خدمات تجارية تسهم في الجودة والالتزام.","بناء علامة تجارية موثوقة في السوق المحلي والإقليمي."],"goalsEn":["Growing and expanding commercial and investment activities.","Developing trade, supply, and retail services.","Building partnerships with suppliers, investors, and clients.","Attracting business opportunities and new projects.","Strengthening competitiveness and digital marketing.","Providing commercial services grounded in quality and commitment.","Building a trusted brand in local and regional markets."]},{"id":"entity-microland-training-center","code":"08","sector":"education","trackId":"micro_land_group","tracks":["micro_land_group","micro_land_conferences"],"nameAr":"مركز مايكرولاند للتدريب","nameEn":"MicroLand Training Center","legalFormAr":"مركز تدريب وتأهيل تقني","legalFormEn":"Technical Training & Capacity Building Center","sectorLabelAr":"التدريب التقني وبناء القدرات","sectorLabelEn":"Technical Training & Capacity Building","summaryAr":"المركز التأسيسي للمجموعة منذ عام 2018، يقدم برامج الحاسوب والتطبيقات العملية وبناء القدرات التقنية للشباب والطلاب والكوادر المؤسسية في الخرطوم وأم درمان.","summaryEn":"The Group’s founding training institution since 2018, delivering computer skills, practical applications, and technical capacity-building programs for youth, students, and institutional staff in Khartoum and Omdurman.","mandatesAr":["تقديم دورات أساسيات الحاسوب والتطبيقات المكتبية والعملية للمبتدئين.","بناء القدرات التقنية وتأهيل الشباب والطلاب لسوق العمل الرقمي.","تنفيذ البرامج التدريبية المدمجة والميدانية في الخرطوم وأم درمان."],"mandatesEn":["Delivering foundational computer, office, and practical application courses for beginners.","Building technical capacities and preparing youth and students for the digital labor market.","Running blended and field training programs in Khartoum and Omdurman."],"primaryRoute":"/projects","ctaLabelAr":"برامج ومشاريع التدريب","ctaLabelEn":"Training Programs & Projects","logoUrl":"/media/entities/training-center/logo.png"}]'::jsonb) ON CONFLICT (key) DO NOTHING;
 INSERT INTO public.cms_blobs (key, value_json) VALUES ('audio_courses', '[{"id":"aud-digital-transformation-essentials","code":"AUD-01","categoryEn":"Digital Transformation","categoryAr":"التحول الرقمي","titleEn":"Institutional Digital Transformation & Smart Operations","titleAr":"مبادئ التحول الرقمي المؤسسي وإدارة العمليات الذكية","descriptionEn":"Concise audio modules guiding executives and staff on workflow automation, smart dashboards, and resilient public-sector digital adoption.","descriptionAr":"سلسلة دروس صوتية مركزة لتأهيل القيادات والكوادر حول أتمتة بيئات العمل، وبناء لوحات المؤشرات الذكية، والتحول الرقمي للمؤسسات.","instructorEn":"Eng. Nizar Hassan Hussein Ahmed","instructorAr":"م. نزار حسن حسين أحمد","entityEn":"MicroLand Organization for Education & Sustainable Digital Learning","entityAr":"منظمة مايكرولاند للتعليم والتعليم الرقمي المستدام","totalDurationLabel":"28 min · 3 Episodes","episodes":[{"id":"ep-dt-1","number":"01","titleEn":"Foundations of Digital Transformation in Sudan","titleAr":"أسس التحول الرقمي في المؤسسات والوزارات","durationLabel":"09:15","durationSec":555,"summaryEn":"Mapping paper processes to structured digital records and setting clear KPIs.","summaryAr":"تحويل الدورات المستندية الورقية إلى أنظمة رقمية موثقة ومؤشرات أداء واضحة.","transcriptEn":"Welcome to Episode 1 of Institutional Digital Transformation. True modernization starts not with software alone, but by mapping every citizen or client workflow, eliminating redundant handoffs, and designing verifiable audit trails.","transcriptAr":"أهلاً بكم في الحلقة الأولى من مسار التحول الرقمي المؤسسي. لا يبدأ التحول الرقمي بشراء الأنظمة فحسب، بل بإعادة هندسة الإجراءات وتقليل الخطوات الورقية وتصميم سجل رقمي واضح للمساءلة وسرعة الإنجاز."},{"id":"ep-dt-2","number":"02","titleEn":"Executive Smart Dashboards & Real-Time Reporting","titleAr":"تصميم اللوحات الذكية وتقارير متابعة القرار","durationLabel":"10:10","durationSec":610,"summaryEn":"How executive dashboards translate departmental data into daily leadership insights.","summaryAr":"كيف تتحول بيانات الإدارات إلى مؤشرات فورية تساعد صانع القرار على المتابعة اليومية.","transcriptEn":"In this session we examine smart executive dashboards applied in ministry and enterprise training programs, highlighting unified KPI architecture and timely bottleneck detection.","transcriptAr":"نستعرض في هذا الدرس منهجية بناء اللوحات الذكية للقيادات الإدارية كما طُبقت في برامجنا التدريبية، مع التركيز على توحيد مصادر البيانات واكتشاف اختناقات العمل مبكراً."},{"id":"ep-dt-3","number":"03","titleEn":"Managing Teams Through Digital Adoption","titleAr":"قيادة الفرق البشرية وإدارة التغيير الرقمي","durationLabel":"08:35","durationSec":515,"summaryEn":"Equipping teams with structured training and ongoing coaching so digital systems endure.","summaryAr":"بناء قدرات الكوادر وتذليل تحديات الانتقال لضمان استدامة العمل بالأنظمة الحديثة.","transcriptEn":"Technology succeeds when teams trust it. Continuous technical coaching, bilingual documentation, and phased rollouts empower every team member to succeed.","transcriptAr":"نجاح التقنية يرتبط بثقة الفريق البشري. التدريب العملي المتدرج والأدلة الإرشادية الواضحة هما الضمان الحقيقي لاستدامة أي مشروع تحول رقمي داخل المؤسسة."}]},{"id":"aud-cybersecurity-resilience","code":"AUD-02","categoryEn":"Cybersecurity","categoryAr":"الأمن السيبراني","titleEn":"Practical Cybersecurity & Zero-Trust Institutional Hygiene","titleAr":"الأمن السيبراني التطبيقي وحماية الأنظمة المؤسسية","descriptionEn":"Audio lessons covering phishing defense, multi-factor identity hygiene, database access isolation, and incident readiness.","descriptionAr":"دروس صوتية عملية حول التصدي لهجمات التصيد، وتحصين الحسابات، وعزل الصلاحيات، وحماية قواعد البيانات المؤسسية.","instructorEn":"MicroLand Cybersecurity Faculty","instructorAr":"فريق التدريب الهندسي — مايكرولاند","entityEn":"MicroLand Digital Transformation, Drones & AI Investment Co.","entityAr":"شركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي","totalDurationLabel":"24 min · 2 Episodes","episodes":[{"id":"ep-sec-1","number":"01","titleEn":"Defending Staff Accounts & Preventing Phishing","titleAr":"حماية حسابات الموظفين والتصدي للهندسة الاجتماعية","durationLabel":"11:40","durationSec":700,"summaryEn":"Practical rules for strong credentials, device hygiene, and recognizing spoofing attempts.","summaryAr":"قواعد عملية لإدارة كلمات المرور، والتحقق الثنائي، واكتشاف رسائل الانتحال.","transcriptEn":"Over eighty percent of enterprise breaches start with a compromised staff credential or deceptive message. Applying strict least-privilege permissions and verifying external links protect the whole organization.","transcriptAr":"أكثر من ثمانين بالمائة من الاختراقات تبدأ برسالة تصيد أو حساب ضعيف الحماية. تطبيق مبدأ الصلاحيات الأقل والتحقق من الروابط الخارجية يحمي منظومة المؤسسة بالكامل."},{"id":"ep-sec-2","number":"02","titleEn":"Securing APIs, Backups & Database Access Rules","titleAr":"تأمين قواعد البيانات والنسخ الاحتياطي واستعادة الأنظمة","durationLabel":"12:20","durationSec":740,"summaryEn":"Why strict database isolation, encrypted backups, and tested recovery drills safeguard institutional continuity.","summaryAr":"أهمية عزل البيانات الحساسة، وفحص صلاحيات القواعد، وجاهزية النسخ الاحتياطية المشفرة.","transcriptEn":"Every institutional portal must separate public catalog tables from private registrant data and test backup recovery before an incident occurs.","transcriptAr":"يتطلب كل نظام مؤسسي فصلاً صارماً بين البيانات العامة وبيانات المسجلين، مع تنفيذ اختبارات دورية للنسخ الاحتياطي لضمان عدم توقف الخدمة."}]},{"id":"aud-drones-applied-ai","code":"AUD-03","categoryEn":"Drones & AI","categoryAr":"الدرون والذكاء الاصطناعي","titleEn":"Peaceful Civil Drones & Applied Artificial Intelligence","titleAr":"الاستخدامات السلمية لطائرات الدرون والذكاء الاصطناعي","descriptionEn":"Audio seminars based on MicroLand conference papers covering precision agriculture, infrastructure inspection, and AI analytics.","descriptionAr":"حلقات صوتية مستمدة من أوراق مؤتمرات مايكرولاند حول الدرون السلمية في الزراعة الذكية، المسح الهندسي، وتحليلات الذكاء الاصطناعي.","instructorEn":"MicroLand Conference Technical Committee","instructorAr":"لجنة مؤتمر مايكرولاند العلمي","entityEn":"MicroLand Digital Transformation, Drones & AI Investment Co.","entityAr":"شركة مايكرولاند للتحول الرقمي لطائرات الدرون والذكاء الاصطناعي","totalDurationLabel":"22 min · 2 Episodes","episodes":[{"id":"ep-dr-1","number":"01","titleEn":"Civil Drones in Precision Agriculture & Surveying","titleAr":"تطبيقات الدرون السلمية في الزراعة والمسح الهندسي","durationLabel":"11:00","durationSec":660,"summaryEn":"Using multispectral imaging and aerial mapping to optimize crop health and civil infrastructure inspection.","summaryAr":"توظيف التصوير الجوي متعدد الأطياف لرفع كفاءة الزراعة ومتابعة البنية التحتية.","transcriptEn":"Civil UAVs collect high-resolution field data in hours rather than weeks, guiding water conservation and crop protection.","transcriptAr":"تتيح طائرات الدرون السلمية جمع بيانات دقيقة للحقول والبنية التحتية في ساعات قليلة، مما يقلل الفاقد الزراعي ويدعم التخطيط الهندسي السليم."},{"id":"ep-dr-2","number":"02","titleEn":"Computer Vision & AI Decision Pipelines","titleAr":"دمج الرؤية الحاسوبية والذكاء الاصطناعي في التحليل الميداني","durationLabel":"11:00","durationSec":660,"summaryEn":"Pairing aerial imagery with automated anomaly detection and engineering safety controls.","summaryAr":"ربط البيانات الجوية بخوارزميات الذكاء الاصطناعي لاكتشاف الأعطال والمؤشرات مبكراً.","transcriptEn":"When computer vision models process aerial surveys responsibly under human oversight, engineers spot faults far earlier.","transcriptAr":"عند دمج الصور الجوية مع نماذج الرؤية الحاسوبية تحت إشراف المهندسين المختصين، يمكن رصد الأعطال والتغيرات الميدانية بدقة وسرعة عالية."}]},{"id":"aud-sports-esports-club","code":"AUD-04","categoryEn":"Sports & Esports","categoryAr":"الرياضة والرياضة الإلكترونية","titleEn":"Sports & Esports Academy Coaching & Tournament Operations","titleAr":"إدارة الأندية والبطولات وصناعة الرياضة الإلكترونية","descriptionEn":"Audio lessons on balancing physical fitness with competitive esports, scouting youth rosters, and organizing certified championships.","descriptionAr":"برنامج صوتي عملي يشرح التوازن بين اللياقة البدنية والمنافسة الرقمية، وإدارة فرق الناشئين وتنظيم البطولات والاستثمار الرياضي.","instructorEn":"MicroLand Academy & Club Technical Directorate","instructorAr":"إدارة أكاديمية ونادي مايكرولاند","entityEn":"MicroLand Academy & Club for Sports and Esports","entityAr":"أكاديمية ونادي مايكرولاند للرياضة والرياضة الإلكترونية","totalDurationLabel":"33 min · 3 Episodes","episodes":[{"id":"ep-sp-1","number":"01","titleEn":"Balancing Physical Conditioning and Esports Performance","titleAr":"التوازن بين اللياقة البدنية والأداء التنافسي الرقمي","durationLabel":"10:30","durationSec":630,"summaryEn":"Structured physical training, reaction drills, and recovery schedules for modern competitors.","summaryAr":"برامج اللياقة البدنية والتدريب الذهني لضمان أعلى تركيز واستدامة للاعبين.","transcriptEn":"Top esports athletes train physically like traditional competitors—cardiovascular stamina, posture, and sleep discipline directly sharpen reaction time.","transcriptAr":"يتطلب التفوق في الرياضات الإلكترونية جاهزية بدنية عالية؛ فالحفاظ على اللياقة والنوم الصحي يرفع سرعة الاستجابة والتركيز الذهني في البطولات."},{"id":"ep-sp-2","number":"02","titleEn":"Academy Talent Scouting & Youth Discipline","titleAr":"اكتشاف المواهب وبناء الانضباط في الأكاديميات الرياضية","durationLabel":"11:15","durationSec":675,"summaryEn":"Establishing transparent selection metrics, teamwork ethics, and mentorship in academy cohorts.","summaryAr":"معايير اختيار الناشئين وبناء روح الفريق والأخلاق الرياضية تحت شعار نصنع الأبطال.","transcriptEn":"MicroLand Academy nurtures young competitors through mentorship, sportsmanship, and structured progression from grassroots events to national stages.","transcriptAr":"تعتمد أكاديمية مايكرولاند منهجية واضحة في رعاية المواهب الشابة، توازن بين تطوير المهارة التنافسية والالتزام بالأخلاق الرياضية والعمل الجماعي."},{"id":"ep-sp-3","number":"03","titleEn":"Designing Commercial Tournaments & League Operations","titleAr":"تنظيم البطولات والاستثمار الرياضي والرعايات","durationLabel":"11:15","durationSec":675,"summaryEn":"End-to-end tournament rulebooks, bracket logistics, broadcasting, and sponsor value.","summaryAr":"إعداد لوائح البطولات، الجداول التنافسية، البث الرقمي، وحزم الرعاية الاقتصادية.","transcriptEn":"Successful sports and esports festivals combine fair transparent rulebooks with engaging broadcast production and measurable value for institutional sponsors.","transcriptAr":"تعتمد البطولات الناجحة على لوائح تحكيم شفافة وتنظيم احترافي للجدول الزمني، مع تقديم تجربة جماهيرية وإعلامية تحقق عائداً حقيقياً للرعاة والشركاء."}]}]'::jsonb) ON CONFLICT (key) DO NOTHING;
+
+-- ============================================================================
+-- AUDIO COURSE ACCESS CONTROL RPCS (mirrors supabase/fixes/20261228_audio_course_access_control.sql)
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+ALTER TABLE public.audio_course_registrations
+  ADD COLUMN IF NOT EXISTS course_id TEXT,
+  ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'Pending',
+  ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS approved_by TEXT,
+  ADD COLUMN IF NOT EXISTS password_set_at TIMESTAMPTZ;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'audio_course_registrations_approval_status_check'
+      AND conrelid = 'public.audio_course_registrations'::regclass
+  ) THEN
+    ALTER TABLE public.audio_course_registrations
+      ADD CONSTRAINT audio_course_registrations_approval_status_check
+      CHECK (approval_status IN ('Pending', 'Approved', 'Rejected'));
+  END IF;
+END;
+$$;
+
+UPDATE public.audio_course_registrations
+SET approval_status = 'Rejected'
+WHERE status = 'Archived' AND approval_status = 'Pending';
+
+UPDATE public.audio_course_registrations r
+SET course_id = c->>'id'
+FROM public.cms_blobs b,
+     jsonb_array_elements(b.value_json) AS c
+WHERE b.key = 'audio_courses'
+  AND (r.course_id IS NULL OR r.course_id = '')
+  AND (
+    r.course_interest = c->>'titleAr'
+    OR r.course_interest = c->>'titleEn'
+    OR r.course_interest = c->>'id'
+    OR r.course_interest = c->>'code'
+  );
+
+CREATE INDEX IF NOT EXISTS idx_audio_regs_course ON public.audio_course_registrations(course_id);
+CREATE INDEX IF NOT EXISTS idx_audio_regs_approval ON public.audio_course_registrations(approval_status);
+CREATE INDEX IF NOT EXISTS idx_audio_regs_lower_email ON public.audio_course_registrations(LOWER(email));
+CREATE TABLE IF NOT EXISTS public.audio_registrant_credentials (
+  registration_id TEXT PRIMARY KEY REFERENCES public.audio_course_registrations(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.audio_registrant_sessions (
+  token_hash TEXT PRIMARY KEY,
+  registration_id TEXT NOT NULL REFERENCES public.audio_course_registrations(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audio_reg_sessions_reg ON public.audio_registrant_sessions(registration_id);
+CREATE INDEX IF NOT EXISTS idx_audio_reg_sessions_expires ON public.audio_registrant_sessions(expires_at);
+
+ALTER TABLE public.audio_registrant_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audio_registrant_sessions ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON TABLE public.audio_registrant_credentials FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.audio_registrant_sessions FROM PUBLIC, anon, authenticated;
+DROP POLICY IF EXISTS p_blobs_public_read ON public.cms_blobs;
+CREATE POLICY p_blobs_public_read ON public.cms_blobs FOR SELECT
+  USING (key <> 'audio_courses' OR public.is_active_admin());
+DROP POLICY IF EXISTS p_audio_regs_public_insert ON public.audio_course_registrations;
+CREATE OR REPLACE FUNCTION public.audio_registration_public_json(r public.audio_course_registrations)
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  SELECT jsonb_build_object(
+    'id', r.id,
+    'registrationCode', r.registration_code,
+    'fullName', r.full_name,
+    'email', r.email,
+    'phone', r.phone,
+    'organization', COALESCE(r.organization, ''),
+    'city', COALESCE(r.city, ''),
+    'courseId', COALESCE(r.course_id, ''),
+    'courseInterest', r.course_interest,
+    'notes', COALESCE(r.notes, ''),
+    'status', r.status,
+    'approvalStatus', r.approval_status,
+    'approvedAt', r.approved_at,
+    'approvedBy', r.approved_by,
+    'passwordSetAt', r.password_set_at,
+    'hasPassword', (r.password_set_at IS NOT NULL),
+    'createdAt', r.created_at,
+    'updatedAt', r.updated_at
+  );
+$$;
+CREATE OR REPLACE FUNCTION public.audio_course_json_for_registration(
+  p_course_id TEXT,
+  p_course_interest TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_course JSONB;
+BEGIN
+  IF p_course_id IS NOT NULL AND length(trim(p_course_id)) > 0 THEN
+    SELECT c INTO v_course
+    FROM public.cms_blobs b,
+         jsonb_array_elements(b.value_json) AS c
+    WHERE b.key = 'audio_courses'
+      AND c->>'id' = p_course_id
+    LIMIT 1;
+    IF v_course IS NOT NULL THEN
+      RETURN v_course;
+    END IF;
+  END IF;
+
+  IF p_course_interest IS NOT NULL AND length(trim(p_course_interest)) > 0 THEN
+    SELECT c INTO v_course
+    FROM public.cms_blobs b,
+         jsonb_array_elements(b.value_json) AS c
+    WHERE b.key = 'audio_courses'
+      AND (
+        c->>'titleAr' = p_course_interest
+        OR c->>'titleEn' = p_course_interest
+        OR c->>'id' = p_course_interest
+        OR c->>'code' = p_course_interest
+      )
+    LIMIT 1;
+  END IF;
+
+  RETURN v_course;
+END;
+$$;
+CREATE OR REPLACE FUNCTION public.get_public_audio_courses_catalog()
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(jsonb_agg(
+    jsonb_build_object(
+      'id', c->>'id',
+      'code', COALESCE(c->>'code', ''),
+      'categoryEn', COALESCE(c->>'categoryEn', ''),
+      'categoryAr', COALESCE(c->>'categoryAr', ''),
+      'titleEn', COALESCE(c->>'titleEn', ''),
+      'titleAr', COALESCE(c->>'titleAr', ''),
+      'descriptionEn', COALESCE(c->>'descriptionEn', ''),
+      'descriptionAr', COALESCE(c->>'descriptionAr', ''),
+      'instructorEn', COALESCE(c->>'instructorEn', ''),
+      'instructorAr', COALESCE(c->>'instructorAr', ''),
+      'entityEn', COALESCE(c->>'entityEn', ''),
+      'entityAr', COALESCE(c->>'entityAr', ''),
+      'totalDurationLabel', COALESCE(c->>'totalDurationLabel', ''),
+      'episodeCount', COALESCE(jsonb_array_length(c->'episodes'), 0)
+    ) ORDER BY ord
+  ), '[]'::jsonb)
+  FROM public.cms_blobs b,
+       jsonb_array_elements(b.value_json) WITH ORDINALITY AS t(c, ord)
+  WHERE b.key = 'audio_courses';
+$$;
+
+CREATE OR REPLACE FUNCTION public.register_audio_course(
+  p_id TEXT,
+  p_registration_code TEXT,
+  p_full_name TEXT,
+  p_email TEXT,
+  p_phone TEXT,
+  p_organization TEXT,
+  p_city TEXT,
+  p_course_id TEXT,
+  p_notes TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_course JSONB;
+  v_title TEXT;
+  v_reg public.audio_course_registrations%ROWTYPE;
+BEGIN
+  IF p_id IS NULL OR length(trim(p_id)) < 3 OR length(trim(p_id)) > 80 THEN
+    RAISE EXCEPTION 'INVALID_ID';
+  END IF;
+  IF p_registration_code IS NULL OR length(trim(p_registration_code)) < 4 THEN
+    RAISE EXCEPTION 'INVALID_REGISTRATION_CODE';
+  END IF;
+  IF p_full_name IS NULL OR length(trim(p_full_name)) < 2 OR length(trim(p_full_name)) > 140 THEN
+    RAISE EXCEPTION 'INVALID_FULL_NAME';
+  END IF;
+  IF p_email IS NULL OR p_email !~* '^[^@\s]+@[^@\s]+\.[^@\s]+$' OR length(trim(p_email)) > 160 THEN
+    RAISE EXCEPTION 'INVALID_EMAIL';
+  END IF;
+  IF p_phone IS NULL OR length(trim(p_phone)) < 5 OR length(trim(p_phone)) > 40 THEN
+    RAISE EXCEPTION 'INVALID_PHONE';
+  END IF;
+  IF p_course_id IS NULL OR length(trim(p_course_id)) = 0 THEN
+    RAISE EXCEPTION 'COURSE_REQUIRED';
+  END IF;
+
+  v_course := public.audio_course_json_for_registration(p_course_id, NULL);
+  IF v_course IS NULL THEN
+    RAISE EXCEPTION 'AUDIO_COURSE_NOT_FOUND';
+  END IF;
+  v_title := COALESCE(
+    NULLIF(v_course->>'titleAr', ''),
+    NULLIF(v_course->>'titleEn', ''),
+    p_course_id
+  );
+
+  IF EXISTS (
+    SELECT 1 FROM public.audio_course_registrations r
+    WHERE r.deleted_at IS NULL
+      AND LOWER(r.email) = LOWER(trim(p_email))
+      AND (r.course_id = v_course->>'id' OR r.course_interest = v_title)
+  ) THEN
+    RAISE EXCEPTION 'EMAIL_ALREADY_REGISTERED';
+  END IF;
+
+  INSERT INTO public.audio_course_registrations (
+    id, registration_code, full_name, email, phone, organization, city,
+    course_id, course_interest, notes, status, approval_status
+  ) VALUES (
+    trim(p_id), trim(p_registration_code), trim(p_full_name), lower(trim(p_email)), trim(p_phone),
+    COALESCE(trim(p_organization), ''), COALESCE(trim(p_city), ''),
+    v_course->>'id', v_title, COALESCE(trim(p_notes), ''), 'Active', 'Pending'
+  )
+  RETURNING * INTO v_reg;
+
+  RETURN public.audio_registration_public_json(v_reg);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.audio_registrant_login(
+  p_identifier TEXT,
+  p_password TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_identifier TEXT := trim(COALESCE(p_identifier, ''));
+  v_password TEXT := COALESCE(p_password, '');
+  v_reg public.audio_course_registrations%ROWTYPE;
+  v_hash TEXT;
+  v_course JSONB;
+  v_token TEXT;
+  v_expires TIMESTAMPTZ;
+BEGIN
+  IF length(v_identifier) < 3 OR length(v_password) = 0 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'INVALID');
+  END IF;
+
+  SELECT r.* INTO v_reg
+  FROM public.audio_course_registrations r
+  WHERE r.deleted_at IS NULL
+    AND (
+      LOWER(r.email) = LOWER(v_identifier)
+      OR UPPER(r.registration_code) = UPPER(v_identifier)
+    )
+  ORDER BY (r.approval_status = 'Approved') DESC, r.created_at DESC
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'INVALID');
+  END IF;
+
+  IF v_reg.approval_status <> 'Approved' THEN
+    RETURN jsonb_build_object(
+      'ok', false,
+      'code', CASE WHEN v_reg.approval_status = 'Rejected' THEN 'REJECTED' ELSE 'PENDING' END
+    );
+  END IF;
+
+  SELECT c.password_hash INTO v_hash
+  FROM public.audio_registrant_credentials c
+  WHERE c.registration_id = v_reg.id;
+
+  IF v_hash IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'PENDING');
+  END IF;
+
+  IF v_hash <> crypt(v_password, v_hash) THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'INVALID');
+  END IF;
+
+  v_course := public.audio_course_json_for_registration(v_reg.course_id, v_reg.course_interest);
+  IF v_course IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'NO_COURSE');
+  END IF;
+
+  IF v_reg.course_id IS NULL OR v_reg.course_id = '' THEN
+    UPDATE public.audio_course_registrations
+    SET course_id = v_course->>'id'
+    WHERE id = v_reg.id;
+    v_reg.course_id := v_course->>'id';
+  END IF;
+
+  DELETE FROM public.audio_registrant_sessions WHERE expires_at < NOW();
+
+  v_token := encode(gen_random_bytes(32), 'hex');
+  v_expires := NOW() + INTERVAL '30 days';
+
+  INSERT INTO public.audio_registrant_sessions (token_hash, registration_id, expires_at)
+  VALUES (encode(digest(v_token, 'sha256'), 'hex'), v_reg.id, v_expires);
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'token', v_token,
+    'expiresAt', v_expires,
+    'registration', public.audio_registration_public_json(v_reg),
+    'course', v_course
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.audio_registrant_me(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_token TEXT := trim(COALESCE(p_token, ''));
+  v_reg public.audio_course_registrations%ROWTYPE;
+  v_course JSONB;
+BEGIN
+  IF length(v_token) < 20 THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'UNAUTHORIZED');
+  END IF;
+
+  SELECT r.* INTO v_reg
+  FROM public.audio_registrant_sessions s
+  JOIN public.audio_course_registrations r ON r.id = s.registration_id
+  WHERE s.token_hash = encode(digest(v_token, 'sha256'), 'hex')
+    AND s.expires_at > NOW()
+    AND r.deleted_at IS NULL
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'UNAUTHORIZED');
+  END IF;
+
+  IF v_reg.approval_status <> 'Approved'
+     OR NOT EXISTS (
+       SELECT 1 FROM public.audio_registrant_credentials c WHERE c.registration_id = v_reg.id
+     ) THEN
+    DELETE FROM public.audio_registrant_sessions WHERE registration_id = v_reg.id;
+    RETURN jsonb_build_object(
+      'ok', false,
+      'code', CASE WHEN v_reg.approval_status = 'Rejected' THEN 'REJECTED' ELSE 'PENDING' END
+    );
+  END IF;
+
+  v_course := public.audio_course_json_for_registration(v_reg.course_id, v_reg.course_interest);
+  IF v_course IS NULL THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'NO_COURSE');
+  END IF;
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'registration', public.audio_registration_public_json(v_reg),
+    'course', v_course
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.audio_registrant_logout(p_token TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_token TEXT := trim(COALESCE(p_token, ''));
+BEGIN
+  IF length(v_token) >= 20 THEN
+    DELETE FROM public.audio_registrant_sessions
+    WHERE token_hash = encode(digest(v_token, 'sha256'), 'hex');
+  END IF;
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.admin_review_audio_registration(
+  p_id TEXT,
+  p_action TEXT,
+  p_password TEXT DEFAULT NULL,
+  p_course_id TEXT DEFAULT NULL,
+  p_notes TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_action TEXT := LOWER(trim(COALESCE(p_action, '')));
+  v_reg public.audio_course_registrations%ROWTYPE;
+  v_actor_id TEXT;
+  v_actor_email TEXT;
+  v_course JSONB;
+  v_course_id TEXT;
+  v_course_title TEXT;
+  v_password TEXT;
+  v_hash TEXT;
+  v_log_action TEXT;
+BEGIN
+  IF NOT public.can_manage_registrations() THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT u.id, u.email INTO v_actor_id, v_actor_email
+  FROM public.admin_users u
+  WHERE u.auth_uid = auth.uid()
+    AND u.is_active = TRUE
+    AND u.deleted_at IS NULL
+  LIMIT 1;
+
+  SELECT r.* INTO v_reg
+  FROM public.audio_course_registrations r
+  WHERE r.id = p_id
+    AND r.deleted_at IS NULL
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'NOT_FOUND');
+  END IF;
+
+  IF v_action NOT IN ('approve', 'reject', 'reset_password') THEN
+    RAISE EXCEPTION 'INVALID_ACTION';
+  END IF;
+
+  IF v_action = 'reject' THEN
+    UPDATE public.audio_course_registrations
+    SET approval_status = 'Rejected',
+        approved_at = NULL,
+        approved_by = COALESCE(v_actor_email, 'admin'),
+        password_set_at = NULL,
+        status = 'Archived',
+        notes = COALESCE(p_notes, notes)
+    WHERE id = p_id
+    RETURNING * INTO v_reg;
+
+    DELETE FROM public.audio_registrant_credentials WHERE registration_id = p_id;
+    DELETE FROM public.audio_registrant_sessions WHERE registration_id = p_id;
+
+    v_log_action := 'AUDIO_REG_REJECT';
+    INSERT INTO public.admin_activity_logs (id, actor_id, actor_email, action, entity_type, entity_id, summary)
+    VALUES (
+      'log-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+      v_actor_id,
+      COALESCE(v_actor_email, 'admin'),
+      v_log_action,
+      'audio_course_registrations',
+      p_id,
+      'Rejected audio registrant ' || COALESCE(v_reg.registration_code, '')
+    );
+
+    RETURN jsonb_build_object(
+      'ok', true,
+      'registration', public.audio_registration_public_json(v_reg)
+    );
+  END IF;
+  v_course_id := v_reg.course_id;
+  v_course_title := v_reg.course_interest;
+
+  IF p_course_id IS NOT NULL AND length(trim(p_course_id)) > 0 THEN
+    v_course := public.audio_course_json_for_registration(trim(p_course_id), NULL);
+    IF v_course IS NULL THEN
+      RETURN jsonb_build_object('ok', false, 'code', 'COURSE_NOT_FOUND');
+    END IF;
+    v_course_id := v_course->>'id';
+    v_course_title := COALESCE(
+      NULLIF(v_course->>'titleAr', ''),
+      NULLIF(v_course->>'titleEn', ''),
+      v_course_id
+    );
+  ELSE
+    v_course := public.audio_course_json_for_registration(v_course_id, v_course_title);
+    IF v_course IS NULL THEN
+      IF v_action = 'approve' THEN
+        RETURN jsonb_build_object('ok', false, 'code', 'COURSE_REQUIRED');
+      END IF;
+    ELSE
+      v_course_id := v_course->>'id';
+      v_course_title := COALESCE(
+        NULLIF(v_course->>'titleAr', ''),
+        NULLIF(v_course->>'titleEn', ''),
+        v_course_id
+      );
+    END IF;
+  END IF;
+
+  IF v_action = 'reset_password' AND v_reg.approval_status <> 'Approved' THEN
+    RETURN jsonb_build_object('ok', false, 'code', 'NOT_APPROVED');
+  END IF;
+
+  v_password := trim(COALESCE(p_password, ''));
+  IF v_password = '' THEN
+    v_password := 'ML-' || upper(encode(gen_random_bytes(5), 'hex'));
+  ELSIF length(v_password) < 6 THEN
+    RAISE EXCEPTION 'PASSWORD_TOO_SHORT';
+  ELSIF length(v_password) > 128 THEN
+    RAISE EXCEPTION 'PASSWORD_TOO_LONG';
+  END IF;
+
+  v_hash := crypt(v_password, gen_salt('bf', 10));
+
+  INSERT INTO public.audio_registrant_credentials (registration_id, password_hash, updated_at)
+  VALUES (p_id, v_hash, NOW())
+  ON CONFLICT (registration_id) DO UPDATE
+  SET password_hash = EXCLUDED.password_hash,
+      updated_at = NOW();
+
+  IF v_action = 'approve' THEN
+    UPDATE public.audio_course_registrations
+    SET approval_status = 'Approved',
+        approved_at = NOW(),
+        approved_by = COALESCE(v_actor_email, 'admin'),
+        password_set_at = NOW(),
+        status = 'Reviewed',
+        course_id = v_course_id,
+        course_interest = v_course_title,
+        notes = COALESCE(p_notes, notes)
+    WHERE id = p_id
+    RETURNING * INTO v_reg;
+    v_log_action := 'AUDIO_REG_APPROVE';
+  ELSE
+    UPDATE public.audio_course_registrations
+    SET password_set_at = NOW(),
+        notes = COALESCE(p_notes, notes)
+    WHERE id = p_id
+    RETURNING * INTO v_reg;
+    v_log_action := 'AUDIO_REG_RESET_PASSWORD';
+  END IF;
+
+  DELETE FROM public.audio_registrant_sessions WHERE registration_id = p_id;
+
+  INSERT INTO public.admin_activity_logs (id, actor_id, actor_email, action, entity_type, entity_id, summary)
+  VALUES (
+    'log-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 12),
+    v_actor_id,
+    COALESCE(v_actor_email, 'admin'),
+    v_log_action,
+    'audio_course_registrations',
+    p_id,
+    'Audio registrant ' || COALESCE(v_reg.registration_code, '') || ' -> ' || v_action
+  );
+
+  RETURN jsonb_build_object(
+    'ok', true,
+    'registration', public.audio_registration_public_json(v_reg),
+    'password', v_password
+  );
+END;
+$$;
+REVOKE ALL ON FUNCTION public.audio_registration_public_json(public.audio_course_registrations) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.audio_course_json_for_registration(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.get_public_audio_courses_catalog() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_audio_courses_catalog() TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.register_audio_course(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.register_audio_course(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.audio_registrant_login(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.audio_registrant_login(TEXT, TEXT) TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.audio_registrant_me(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.audio_registrant_me(TEXT) TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.audio_registrant_logout(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.audio_registrant_logout(TEXT) TO anon, authenticated;
+
+REVOKE ALL ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+
