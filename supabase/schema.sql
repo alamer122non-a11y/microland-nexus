@@ -695,16 +695,19 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT public.current_admin_role() IN (
-    'Platform Super Admin',
-    'Super Admin',
-    'Administrator',
-    'Content Manager',
-    'Micro Land Group Manager',
-    'Sudan Esports Manager',
-    'Conferences & Events Manager',
-    'Event Manager',
-    'Events Manager'
+  SELECT COALESCE(
+    public.current_admin_role() IN (
+      'Platform Super Admin',
+      'Super Admin',
+      'Administrator',
+      'Content Manager',
+      'Micro Land Group Manager',
+      'Sudan Esports Manager',
+      'Conferences & Events Manager',
+      'Event Manager',
+      'Events Manager'
+    ),
+    FALSE
   );
 $$;
 
@@ -1974,7 +1977,7 @@ DECLARE
   v_hash TEXT;
   v_log_action TEXT;
 BEGIN
-  IF NOT public.can_manage_registrations() THEN
+  IF COALESCE(public.can_manage_registrations(), FALSE) IS NOT TRUE THEN
     RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
   END IF;
 
@@ -1984,6 +1987,10 @@ BEGIN
     AND u.is_active = TRUE
     AND u.deleted_at IS NULL
   LIMIT 1;
+
+  IF v_actor_id IS NULL THEN
+    RAISE EXCEPTION 'FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
 
   SELECT r.* INTO v_reg
   FROM public.audio_course_registrations r
@@ -2141,6 +2148,6 @@ GRANT EXECUTE ON FUNCTION public.audio_registrant_me(TEXT) TO anon, authenticate
 REVOKE ALL ON FUNCTION public.audio_registrant_logout(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.audio_registrant_logout(TEXT) TO anon, authenticated;
 
-REVOKE ALL ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_review_audio_registration(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
 
