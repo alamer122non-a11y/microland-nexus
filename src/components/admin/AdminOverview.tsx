@@ -18,6 +18,7 @@ interface AdminOverviewProps {
   registrations: EventRegistration[];
   messages: ContactMessage[];
   auditLogs: AuditLog[];
+  audioPendingCount?: number;
   onNavigateSection: (sec: AdminSection) => void;
 }
 
@@ -28,6 +29,7 @@ export function AdminOverview({
   registrations,
   messages,
   auditLogs,
+  audioPendingCount = 0,
   onNavigateSection,
 }: AdminOverviewProps) {
   const { lang, adminRole } = useApp();
@@ -44,6 +46,11 @@ export function AdminOverview({
     { labelEn: 'Total Events', labelAr: 'إجمالي الفعاليات', value: events.length },
     { labelEn: 'Registrations', labelAr: 'طلبات التسجيل', value: registrations.length },
     { labelEn: 'Open Inquiries', labelAr: 'رسائل الزوار', value: openMessages },
+    {
+      labelEn: 'Pending Audio Requests',
+      labelAr: 'طلبات الدورات المسموعة المعلقة',
+      value: audioPendingCount,
+    },
   ];
 
   const chartData = [
@@ -91,8 +98,26 @@ export function AdminOverview({
         })}
       </div>
 
+      {audioPendingCount > 0 && canAccessSection(adminRole, 'audio_registrations') && (
+        <button
+          type="button"
+          onClick={() => onNavigateSection('audio_registrations')}
+          className="w-full flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-start hover:bg-amber-100 transition-colors cursor-pointer"
+        >
+          <span className="flex items-center gap-2.5 text-xs font-bold text-[#071426]">
+            <Headphones className="w-4 h-4 text-[#8A6A10]" aria-hidden="true" />
+            {lang === 'ar'
+              ? `لديك ${audioPendingCount} طلب تسجيل في الدورات المسموعة بانتظار الموافقة.`
+              : `You have ${audioPendingCount} audio course registration request(s) awaiting approval.`}
+          </span>
+          <span className="text-xs font-bold text-[#8A6A10]">
+            {lang === 'ar' ? 'مراجعة الطلبات الآن' : 'Review requests now'}
+          </span>
+        </button>
+      )}
+
       {/* KPI Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-4">
         {kpis.map((k) => (
           <div key={k.labelEn} className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
             <p className="text-xs text-slate-500">{lang === 'ar' ? k.labelAr : k.labelEn}</p>

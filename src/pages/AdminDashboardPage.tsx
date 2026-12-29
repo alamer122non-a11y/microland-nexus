@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Bell,
   Briefcase,
   CalendarDays,
   CalendarPlus,
@@ -26,10 +27,13 @@ import {
   UserCheck,
   Users,
   Video,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import {
   fetchAdminWorkspaceApi,
+  fetchAudioRegistrationsApi,
   fetchBootstrapStatus,
   type AdminWorkspacePayload,
 } from '../services/cmsApiService';
@@ -60,6 +64,33 @@ import { AdminAudioRegistrationsManager } from '../components/admin/AdminAudioRe
 import { AdminAudioCoursesManager } from '../components/admin/AdminAudioCoursesManager';
 import { AdminOnlineCoursesManager } from '../components/admin/AdminOnlineCoursesManager';
 import type { ContactMessage, EventRegistration } from '../types/nexus';
+
+const AUDIO_ALERTS_MUTED_KEY = 'nexus_audio_alerts_muted';
+
+function playAdminAlertChime() {
+  try {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1175, ctx.currentTime + 0.14);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.32);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.34);
+    osc.onended = () => {
+      void ctx.close().catch(() => undefined);
+    };
+  } catch {
+    // Browsers may block audio until the user interacts with the page.
+  }
+}
 
 export function AdminDashboardPage({ navigate }: { navigate: (to: string) => void }) {
   const {
@@ -94,6 +125,14 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
   const [section, setSection] = useState<AdminSection>('overview');
   const [loadingAdmin, setLoadingAdmin] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [audioBellOpen, setAudioBellOpen] = useState(false);
+  const [audioAlertsMuted, setAudioAlertsMuted] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(AUDIO_ALERTS_MUTED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
 
   // Admin Login Console Gate state
   const [adminConsoleOpen, setAdminConsoleOpen] = useState(false);
@@ -135,21 +174,33 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
 
   const adminAbortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
+  const toastTimerRef = useRef<number | null>(null);
+  const knownPendingAudioIdsRef = useRef<Set<string>>(new Set());
+  const audioPollReadyRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       adminAbortRef.current?.abort();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
 
-  const notify = (msg: string) => {
+  const notify = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
       if (mountedRef.current) setToast(null);
-    }, 3800);
-  };
+    }, 4500);
+  }, []);
+
+  const canViewAudioRegistrations = canAccessSection(activeActor?.role ?? adminRole, 'audio_registrations');
+  const pendingAudioRegistrations = useMemo(
+    () => (workspace.audioCourseRegistrations || []).filter((r) => r.approvalStatus === 'Pending'),
+    [workspace.audioCourseRegistrations],
+  );
+  const pendingAudioCount = pendingAudioRegistrations.length;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -184,6 +235,12 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
       ]);
       if (controller.signal.aborted || !mountedRef.current) return;
       setWorkspace(ws);
+      knownPendingAudioIdsRef.current = new Set(
+        (ws.audioCourseRegistrations || [])
+          .filter((r) => r.approvalStatus === 'Pending')
+          .map((r) => r.id),
+      );
+      audioPollReadyRef.current = true;
       setRegistrations(ws.registrations?.length ? ws.registrations : fsData?.registrations || []);
       setMessages(ws.messages?.length ? ws.messages : fsData?.messages || []);
       await refreshPortalData();
@@ -202,6 +259,64 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
       void loadAdmin();
     }
   }, [activeActor, loadAdmin]);
+
+  useEffect(() => {
+    if (!activeActor) {
+      knownPendingAudioIdsRef.current = new Set();
+      audioPollReadyRef.current = false;
+      setAudioBellOpen(false);
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+
+    const pollAudioRegistrations = async () => {
+      if (cancelled || inFlight) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      inFlight = true;
+      try {
+        const list = await fetchAudioRegistrationsApi(staffToken);
+        if (cancelled || !mountedRef.current) return;
+        const pending = list.filter((r) => r.approvalStatus === 'Pending');
+        const fresh = audioPollReadyRef.current
+          ? pending.filter((r) => !knownPendingAudioIdsRef.current.has(r.id))
+          : [];
+        knownPendingAudioIdsRef.current = new Set(pending.map((r) => r.id));
+        audioPollReadyRef.current = true;
+        setWorkspace((prev) => ({ ...prev, audioCourseRegistrations: list }));
+        if (fresh.length > 0 && canViewAudioRegistrations) {
+          const first = fresh[0];
+          const courseLabel = first.courseInterest || first.courseId || '';
+          notify(
+            lang === 'ar'
+              ? `طلب تسجيل جديد في الدورات المسموعة: ${first.fullName}${courseLabel ? ` — ${courseLabel}` : ''}`
+              : `New audio course registration: ${first.fullName}${courseLabel ? ` — ${courseLabel}` : ''}`,
+          );
+          if (!audioAlertsMuted) playAdminAlertChime();
+        }
+      } catch {
+        // Keep the last loaded data; transient polling failures stay silent.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = window.setInterval(() => {
+      void pollAudioRegistrations();
+    }, 30000);
+    const handleWake = () => {
+      if (document.visibilityState === 'visible') void pollAudioRegistrations();
+    };
+    document.addEventListener('visibilitychange', handleWake);
+    window.addEventListener('focus', handleWake);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleWake);
+      window.removeEventListener('focus', handleWake);
+    };
+  }, [activeActor, staffToken, canViewAudioRegistrations, lang, notify, audioAlertsMuted]);
 
   useEffect(() => {
     const role = activeActor?.role ?? adminRole;
@@ -509,6 +624,18 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
         ? 'both'
         : 'sponsors';
 
+  const toggleAudioAlertsMuted = () => {
+    setAudioAlertsMuted((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(AUDIO_ALERTS_MUTED_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage failures (private browsing, etc.).
+      }
+      return next;
+    });
+  };
+
   return (
     <div className="min-h-screen bg-[#F2F5F9] flex flex-col lg:flex-row">
       {/* Sidebar */}
@@ -539,6 +666,11 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
                 >
                   <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{lang === 'ar' ? item.ar : item.en}</span>
+                  {item.id === 'audio_registrations' && pendingAudioCount > 0 && (
+                    <span className="ms-auto inline-flex min-w-5 h-5 px-1.5 items-center justify-center rounded-full bg-[#D4AF37] text-[#071426] text-[10px] font-bold font-mono-tabular">
+                      {pendingAudioCount > 99 ? '99+' : pendingAudioCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -566,6 +698,135 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
             {lang === 'ar' ? 'لوحة إدارة MicroLand Nexus' : 'MicroLand Nexus Admin Console'} / {section}
           </p>
           <div className="flex items-center gap-3 shrink-0">
+            {canViewAudioRegistrations && (
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label={lang === 'ar' ? 'إشعارات الدورات المسموعة' : 'Audio course notifications'}
+                  aria-expanded={audioBellOpen}
+                  onClick={() => setAudioBellOpen((open) => !open)}
+                  className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors cursor-pointer ${
+                    pendingAudioCount > 0
+                      ? 'border-[#D4AF37] bg-amber-50 text-[#071426] hover:bg-amber-100'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" aria-hidden="true" />
+                  {pendingAudioCount > 0 && (
+                    <span className="absolute -top-1.5 -end-1.5 min-w-5 h-5 px-1 rounded-full bg-[#071426] text-[#D4AF37] text-[10px] font-bold flex items-center justify-center font-mono-tabular">
+                      {pendingAudioCount > 99 ? '99+' : pendingAudioCount}
+                    </span>
+                  )}
+                </button>
+                {audioBellOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setAudioBellOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div className="absolute end-0 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-2xl z-40 overflow-hidden">
+                      <div className="bg-[#071426] text-white px-4 py-3 flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-[#D4AF37]">
+                            {lang === 'ar' ? 'إشعارات الدورات المسموعة' : 'Audio Course Notifications'}
+                          </p>
+                          <p className="text-[11px] text-slate-300 mt-0.5">
+                            {pendingAudioCount > 0
+                              ? lang === 'ar'
+                                ? `${pendingAudioCount} طلب بانتظار الموافقة`
+                                : `${pendingAudioCount} pending approval`
+                              : lang === 'ar'
+                                ? 'لا توجد طلبات معلقة'
+                                : 'No pending requests'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={toggleAudioAlertsMuted}
+                          title={
+                            audioAlertsMuted
+                              ? lang === 'ar'
+                                ? 'تشغيل صوت التنبيه'
+                                : 'Enable alert sound'
+                              : lang === 'ar'
+                                ? 'كتم صوت التنبيه'
+                                : 'Mute alert sound'
+                          }
+                          aria-label={
+                            audioAlertsMuted
+                              ? lang === 'ar'
+                                ? 'تشغيل صوت التنبيه'
+                                : 'Enable alert sound'
+                              : lang === 'ar'
+                                ? 'كتم صوت التنبيه'
+                                : 'Mute alert sound'
+                          }
+                          className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer shrink-0"
+                        >
+                          {audioAlertsMuted ? (
+                            <VolumeX className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <Volume2 className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                      {pendingAudioRegistrations.length === 0 ? (
+                        <p className="p-4 text-xs text-slate-500">
+                          {lang === 'ar'
+                            ? 'لا توجد طلبات تسجيل جديدة حالياً.'
+                            : 'No new registration requests right now.'}
+                        </p>
+                      ) : (
+                        <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                          {pendingAudioRegistrations.slice(0, 5).map((reg) => (
+                            <button
+                              key={reg.id}
+                              type="button"
+                              onClick={() => {
+                                setSection('audio_registrations');
+                                setAudioBellOpen(false);
+                              }}
+                              className="w-full text-start px-4 py-3 hover:bg-amber-50/60 transition-colors cursor-pointer space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#071426] truncate">
+                                  {reg.fullName || reg.email}
+                                </span>
+                                <span className="text-[10px] font-mono-tabular text-slate-500 shrink-0">
+                                  {reg.registrationCode}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 truncate">
+                                {reg.courseInterest || reg.courseId || '-'}
+                              </p>
+                              {reg.createdAt && (
+                                <p className="text-[10px] text-slate-400">
+                                  {new Date(reg.createdAt).toLocaleString(lang === 'ar' ? 'ar-SD' : 'en-GB', {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  })}
+                                </p>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSection('audio_registrations');
+                          setAudioBellOpen(false);
+                        }}
+                        className="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-[#8A6A10] border-t border-slate-200 cursor-pointer"
+                      >
+                        {lang === 'ar' ? 'فتح قسم المسجلين في الدورات المسموعة' : 'Open Audio Registrants'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             <button
               type="button"
               onClick={toggleLang}
@@ -606,6 +867,7 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
                   registrations={registrations}
                   messages={messages}
                   auditLogs={workspace.activityLogs}
+                  audioPendingCount={canViewAudioRegistrations ? pendingAudioCount : 0}
                   onNavigateSection={setSection}
                 />
               )}

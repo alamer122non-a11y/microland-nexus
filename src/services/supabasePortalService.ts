@@ -921,18 +921,15 @@ export async function logoutSupabaseAudioRegistrant(token: string): Promise<void
   }
 }
 
-export async function notifySupabaseAudioRegistration(registrationId: string): Promise<void> {
-  if (!supabase || !registrationId) return;
-  try {
-    const { error } = await supabase.functions.invoke('notify-audio-registration', {
-      body: { registrationId },
-    });
-    if (error) {
-      console.warn('[notify-audio-registration] invoke failed:', error.message);
-    }
-  } catch (err) {
-    console.warn('[notify-audio-registration] invoke threw:', err);
-  }
+export async function fetchSupabaseAudioRegistrations(): Promise<AudioCourseRegistration[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb
+    .from('audio_course_registrations')
+    .select('*')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []).map(mapAudioRegistrationRow);
 }
 
 export async function reviewSupabaseAudioRegistration(

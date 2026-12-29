@@ -19,11 +19,11 @@ import {
   deleteSupabaseTeamMember,
   fetchSupabaseAdminWorkspace,
   fetchSupabaseAudioRegistrantSession,
+  fetchSupabaseAudioRegistrations,
   fetchSupabasePublicPortal,
   loginSupabaseAudioRegistrant,
   loginSupabaseStaff,
   logoutSupabaseAudioRegistrant,
-  notifySupabaseAudioRegistration,
   reviewSupabaseAudioRegistration,
   saveSupabaseAchievement,
   saveSupabaseBlob,
@@ -542,15 +542,21 @@ export async function submitPublicAudioCourseRegistrationApi(payload: {
   notes?: string;
 }): Promise<AudioCourseRegistration> {
   if (isSupabaseConfigured) {
-    const saved = await submitSupabaseAudioRegistration(payload);
-    void notifySupabaseAudioRegistration(saved.id);
-    return saved;
+    return submitSupabaseAudioRegistration(payload);
   }
   const res = await apiJson<{ registration: AudioCourseRegistration }>('/api/public/audio-courses/register', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
   return res.registration;
+}
+
+export async function fetchAudioRegistrationsApi(
+  staffToken: string | null,
+): Promise<AudioCourseRegistration[]> {
+  if (isSupabaseConfigured) return fetchSupabaseAudioRegistrations();
+  const ws = await fetchAdminWorkspaceApi(staffToken);
+  return ws.audioCourseRegistrations || [];
 }
 
 export async function loginAudioRegistrantApi(
