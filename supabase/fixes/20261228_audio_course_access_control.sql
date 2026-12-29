@@ -43,6 +43,34 @@ BEGIN
 END;
 $$;
 
+-- Drop any legacy FK from course_id to the old public.audio_courses table.
+-- Courses now live in cms_blobs(key = 'audio_courses') and register_audio_course()
+-- validates them against that catalog.
+DO $$
+DECLARE
+  v_con RECORD;
+BEGIN
+  FOR v_con IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    JOIN pg_class ref ON ref.oid = con.confrelid
+    JOIN pg_namespace rnsp ON rnsp.oid = ref.relnamespace
+    WHERE con.contype = 'f'
+      AND nsp.nspname = 'public'
+      AND rel.relname = 'audio_course_registrations'
+      AND rnsp.nspname = 'public'
+      AND ref.relname = 'audio_courses'
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE public.audio_course_registrations DROP CONSTRAINT IF EXISTS %I',
+      v_con.conname
+    );
+  END LOOP;
+END;
+$$;
+
 -- Legacy rows backfilled with the column default ('Pending'): mark archived ones rejected.
 UPDATE public.audio_course_registrations
 SET approval_status = 'Rejected'
