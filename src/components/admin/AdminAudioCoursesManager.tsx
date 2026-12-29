@@ -143,6 +143,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   const { lang, staffToken } = useApp();
   const [selectedCourseId, setSelectedCourseId] = useState<string>(courses[0]?.id || '');
   const [draft, setDraft] = useState<AudioCourse | null>(null);
+  const [pendingNewId, setPendingNewId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{
@@ -165,6 +166,13 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   );
 
   useEffect(() => {
+    if (pendingNewId) {
+      if (courses.some((c) => c.id === pendingNewId)) {
+        setPendingNewId(null);
+        setSelectedCourseId(pendingNewId);
+      }
+      return;
+    }
     if (!selectedFromProps) {
       setDraft(null);
       return;
@@ -175,20 +183,102 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     }
     setDraft(cloneCourse(selectedFromProps));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedFromProps]);
+  }, [selectedFromProps, pendingNewId, courses]);
 
   const isBusy = saving || Boolean(uploadingKey);
+  const isNewDraft = Boolean(pendingNewId && draft?.id === pendingNewId);
   const resourceCounts = draft ? getCourseResourceCounts(draft) : null;
 
+  const handleSelectCourse = (courseId: string) => {
+    if (isBusy || courseId === draft?.id) return;
+    if (pendingNewId) {
+      const confirmed =
+        typeof window === 'undefined' ||
+        window.confirm(
+          lang === 'ar'
+            ? 'لديك دورة جديدة غير محفوظة. هل تريد تجاهلها واختيار دورة أخرى؟'
+            : 'You have an unsaved new course. Discard it and open another course?',
+        );
+      if (!confirmed) return;
+      setPendingNewId(null);
+    }
+    setSelectedCourseId(courseId);
+  };
+
+  const startNewCourse = () => {
+    if (isBusy) return;
+    if (draft && pendingNewId) {
+      const confirmed =
+        typeof window === 'undefined' ||
+        window.confirm(
+          lang === 'ar'
+            ? 'لديك دورة جديدة غير محفوظة. هل تريد استبدالها بدورة جديدة؟'
+            : 'You have an unsaved new course. Replace it with a new one?',
+        );
+      if (!confirmed) return;
+    }
+    const newId = `aud-${crypto.randomUUID().slice(0, 8)}`;
+    const existingCodes = new Set(courses.map((c) => c.code.trim().toUpperCase()));
+    let seq = courses.length + 1;
+    let code = `AUD-${String(seq).padStart(2, '0')}`;
+    while (existingCodes.has(code)) {
+      seq += 1;
+      code = `AUD-${String(seq).padStart(2, '0')}`;
+    }
+    const newCourse: AudioCourse = {
+      id: newId,
+      code,
+      categoryAr: '',
+      categoryEn: '',
+      titleAr: '',
+      titleEn: '',
+      descriptionAr: '',
+      descriptionEn: '',
+      instructorAr: '',
+      instructorEn: '',
+      entityAr: '',
+      entityEn: '',
+      totalDurationLabel: '',
+      episodes: [],
+      resources: [],
+    };
+    setPendingNewId(newId);
+    setDraft(newCourse);
+    setVideoMode('upload');
+    setVideoLinkValue('');
+    setVideoTitleAr('');
+    setVideoTitleEn('');
+    setUrlValue('');
+    setUrlTitleAr('');
+    setUrlTitleEn('');
+  };
+
   const persistCourse = async (nextDraft: AudioCourse, successMessage: string): Promise<boolean> => {
+    const isNewCourse = !courses.some((c) => c.id === nextDraft.id);
+    if (isNewCourse) {
+      const missing =
+        !nextDraft.code.trim() || !nextDraft.titleAr.trim() || !nextDraft.titleEn.trim();
+      if (missing) {
+        notify(
+          lang === 'ar'
+            ? 'أدخل رمز الدورة وعنوانها بالعربية والإنجليزية أولاً ثم اضغط «حفظ الدورة».'
+            : 'Enter the course code and title in Arabic and English first, then click "Save Course".',
+        );
+        return false;
+      }
+    }
     setSaving(true);
     setDraft(nextDraft);
     try {
-      const nextCourses = courses.some((c) => c.id === nextDraft.id)
-        ? courses.map((c) => (c.id === nextDraft.id ? nextDraft : c))
-        : [...courses, nextDraft];
+      const nextCourses = isNewCourse
+        ? [...courses, nextDraft]
+        : courses.map((c) => (c.id === nextDraft.id ? nextDraft : c));
       await saveCmsBlobApi('audio_courses', nextCourses, staffToken);
       await onRefresh();
+      if (isNewCourse) {
+        setSelectedCourseId(nextDraft.id);
+        setPendingNewId(nextDraft.id);
+      }
       if (successMessage) notify(successMessage);
       return true;
     } catch (err) {
@@ -202,8 +292,10 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
   const handleSaveMetadata = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft) return;
+    const episodes = draft.episodes || [];
     const nextDraft: AudioCourse = {
       ...draft,
+      code: draft.code.trim(),
       titleAr: draft.titleAr.trim(),
       titleEn: draft.titleEn.trim(),
       categoryAr: draft.categoryAr.trim(),
@@ -214,13 +306,111 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
       instructorEn: draft.instructorEn.trim(),
       entityAr: draft.entityAr.trim(),
       entityEn: draft.entityEn.trim(),
-      totalDurationLabel: draft.totalDurationLabel.trim(),
+      totalDurationLabel: (draft.totalDurationLabel.trim() || (episodes.length > 0 ? recalcTotalDurationLabel(episodes) : '')),
     };
+    const wasNew = !courses.some((c) => c.id === nextDraft.id);
     const saved = await persistCourse(
       nextDraft,
-      lang === 'ar' ? 'تم حفظ بيانات الدورة والوسائط بنجاح.' : 'Course details and media saved successfully.',
+      wasNew
+        ? lang === 'ar'
+          ? 'تم إنشاء الدورة الجديدة وحفظها ونشرها في صفحة الدورات المسموعة.'
+          : 'New course created, saved, and published to the audio courses page.'
+        : lang === 'ar'
+          ? 'تم حفظ بيانات الدورة والوسائط بنجاح.'
+          : 'Course details and media saved successfully.',
     );
-    if (!saved) setDraft(cloneCourse(selectedFromProps || draft));
+    if (!saved && !wasNew) setDraft(cloneCourse(selectedFromProps || draft));
+  };
+
+  const handleDeleteCourse = async () => {
+    if (!draft || isBusy || !courses.some((c) => c.id === draft.id)) return;
+    const targetTitle = lang === 'ar' ? draft.titleAr || draft.titleEn : draft.titleEn || draft.titleAr;
+    const confirmed =
+      typeof window === 'undefined' ||
+      window.confirm(
+        lang === 'ar'
+          ? `هل تريد حذف الدورة «${targetTitle}» نهائياً؟ سيتم حذف حلقاتها ووسائطها من الكتالوج.`
+          : `Delete the course "${targetTitle}" permanently? Its episodes and media will be removed from the catalog.`,
+      );
+    if (!confirmed) return;
+    setSaving(true);
+    try {
+      const nextCourses = courses.filter((c) => c.id !== draft.id);
+      await saveCmsBlobApi('audio_courses', nextCourses, staffToken);
+      await onRefresh();
+      if (pendingNewId === draft.id) setPendingNewId(null);
+      const nextSelectedId = nextCourses[0]?.id || '';
+      setSelectedCourseId(nextSelectedId);
+      if (!nextSelectedId) setDraft(null);
+      notify(lang === 'ar' ? 'تم حذف الدورة من الكتالوج.' : 'Course deleted from the catalog.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : lang === 'ar' ? 'تعذر حذف الدورة.' : 'Unable to delete the course.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addEpisode = () => {
+    if (!draft || isBusy) return;
+    const nextNumber = draft.episodes.length + 1;
+    const newEpisode: AudioEpisode = {
+      id: `ep-${crypto.randomUUID().slice(0, 8)}`,
+      number: String(nextNumber),
+      titleAr: '',
+      titleEn: '',
+      durationLabel: '00:00',
+      durationSec: 0,
+      summaryAr: '',
+      summaryEn: '',
+      transcriptAr: '',
+      transcriptEn: '',
+    };
+    const nextEpisodes = [...draft.episodes, newEpisode];
+    setDraft({
+      ...draft,
+      episodes: nextEpisodes,
+      totalDurationLabel: recalcTotalDurationLabel(nextEpisodes),
+    });
+  };
+
+  const updateEpisode = (episodeId: string, patch: Partial<AudioEpisode>) => {
+    if (!draft) return;
+    const nextEpisodes = draft.episodes.map((ep) => {
+      if (ep.id !== episodeId) return ep;
+      const next = { ...ep, ...patch };
+      if (patch.durationSec !== undefined) {
+        const safeSec = Math.max(0, Math.round(Number(patch.durationSec) || 0));
+        next.durationSec = safeSec;
+        next.durationLabel = formatClock(safeSec);
+      }
+      return next;
+    });
+    setDraft({
+      ...draft,
+      episodes: nextEpisodes,
+      totalDurationLabel: recalcTotalDurationLabel(nextEpisodes),
+    });
+  };
+
+  const deleteEpisode = (episodeId: string) => {
+    if (!draft || isBusy) return;
+    const target = draft.episodes.find((ep) => ep.id === episodeId);
+    const confirmed =
+      typeof window === 'undefined' ||
+      window.confirm(
+        lang === 'ar'
+          ? `هل تريد حذف الحلقة ${target?.number || ''} «${target?.titleAr || target?.titleEn || ''}»؟`
+          : `Delete episode ${target?.number || ''} "${target?.titleEn || target?.titleAr || ''}"?`,
+      );
+    if (!confirmed) return;
+    const nextEpisodes = draft.episodes
+      .filter((ep) => ep.id !== episodeId)
+      .map((ep, index) => ({ ...ep, number: String(index + 1) }));
+    setDraft({
+      ...draft,
+      episodes: nextEpisodes,
+      totalDurationLabel: nextEpisodes.length > 0 ? recalcTotalDurationLabel(nextEpisodes) : '',
+    });
   };
 
   const handleCourseUploads = async (files: File[], kind: 'video' | 'slides' | 'pdf') => {
@@ -555,16 +745,6 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
     { key: 'other', labelAr: 'روابط أخرى', labelEn: 'Other Links', kinds: ['audio', 'link'] },
   ];
 
-  if (courses.length === 0) {
-    return (
-      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-        {lang === 'ar'
-          ? 'لا توجد دورات مسموعة في قاعدة البيانات حالياً.'
-          : 'No audio courses found in the database yet.'}
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       {/* Header */}
@@ -591,10 +771,46 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Course selector */}
-        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-          <h3 className="text-sm font-bold text-[#071426] px-1 pb-2 border-b border-slate-100">
-            {lang === 'ar' ? 'الدورات المسموعة' : 'Audio Courses'}
-          </h3>
+        <aside className="lg:col-span-4 xl:col-span-3 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <h3 className="text-sm font-bold text-[#071426] px-1">
+              {lang === 'ar' ? 'الدورات المسموعة' : 'Audio Courses'}
+            </h3>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={startNewCourse}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#071426] text-[#D4AF37] text-[11px] font-bold hover:bg-[#102C50] disabled:opacity-60 cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{lang === 'ar' ? 'دورة جديدة' : 'New Course'}</span>
+            </button>
+          </div>
+          {isNewDraft && (
+            <div className="w-full text-start rounded-xl border border-dashed border-[#D4AF37] bg-[#071426] text-white p-3 space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-bold text-[#D4AF37]">
+                  {draft?.code || (lang === 'ar' ? 'رمز جديد' : 'NEW')}
+                </span>
+                <span className="text-[#D4AF37]">{lang === 'ar' ? 'جديدة — غير منشورة' : 'New — not published'}</span>
+              </div>
+              <p className="text-xs font-bold leading-snug">
+                {draft?.titleAr || draft?.titleEn || (lang === 'ar' ? 'دورة جديدة بدون عنوان' : 'Untitled new course')}
+              </p>
+              <p className="text-[11px] text-slate-300">
+                {lang === 'ar'
+                  ? `${draft?.episodes?.length || 0} حلقات — أكمل البيانات ثم اضغط حفظ`
+                  : `${draft?.episodes?.length || 0} episodes — fill details then save`}
+              </p>
+            </div>
+          )}
+          {courses.length === 0 && !isNewDraft && (
+            <p className="rounded-lg bg-[#F8FAFC] border border-dashed border-slate-300 p-3 text-[11px] text-slate-500 text-center leading-relaxed">
+              {lang === 'ar'
+                ? 'لا توجد دورات مسموعة في قاعدة البيانات حالياً. اضغط «دورة جديدة» لإنشاء أول دورة.'
+                : 'No audio courses found in the database yet. Click "New Course" to create the first one.'}
+            </p>
+          )}
           <div className="space-y-2">
             {courses.map((course) => {
               const active = course.id === (draft?.id || selectedFromProps?.id);
@@ -605,7 +821,7 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   key={course.id}
                   type="button"
                   disabled={isBusy}
-                  onClick={() => setSelectedCourseId(course.id)}
+                  onClick={() => handleSelectCourse(course.id)}
                   className={`w-full text-start rounded-xl border p-3 space-y-1.5 transition-colors cursor-pointer disabled:opacity-60 ${
                     active
                       ? 'border-[#D4AF37] bg-[#071426] text-white'
@@ -637,11 +853,32 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
         {/* Selected course workspace */}
         <div className="lg:col-span-8 xl:col-span-9 space-y-5">
           {!draft ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-              {lang === 'ar' ? 'اختر دورة للبدء.' : 'Select a course to start.'}
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500 space-y-4">
+              <p>{lang === 'ar' ? 'اختر دورة للبدء أو أنشئ دورة جديدة.' : 'Select a course to start or create a new course.'}</p>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={startNewCourse}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-bold hover:bg-[#102C50] disabled:opacity-60 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>{lang === 'ar' ? 'إنشاء دورة جديدة' : 'Create New Course'}</span>
+              </button>
             </div>
           ) : (
             <>
+              {isNewDraft && (
+                <div className="rounded-xl border border-[#D4AF37]/50 bg-[#071426] text-white p-4 text-xs leading-relaxed">
+                  <p className="font-bold text-[#D4AF37]">
+                    {lang === 'ar' ? 'دورة جديدة (لم تُنشر بعد)' : 'New course (not published yet)'}
+                  </p>
+                  <p className="text-slate-200 mt-1">
+                    {lang === 'ar'
+                      ? 'أكمل بيانات الدورة بالأسفل (الرمز، العنوان العربي والإنجليزي، الوصف...)، أضف الحلقات إن رغبت، ثم اضغط «حفظ الدورة ونشرها» في أسفل الصفحة. بعد الحفظ تظهر الدورة في الكتالوج العام وفي قائمة اختيار الدورة عند اعتماد المسجّلين.'
+                      : 'Fill in the course details below (code, Arabic/English title, description...), add episodes if needed, then click "Save & Publish Course" at the bottom. After saving, the course appears in the public catalog and in the course picker when approving registrants.'}
+                  </p>
+                </div>
+              )}
               {/* Course media uploads */}
               <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -1003,6 +1240,143 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                 </form>
               </section>
 
+              {/* Episodes editor */}
+              <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-[#071426] flex items-center gap-2">
+                      <AudioLines className="w-4 h-4 text-[#8A6A10]" aria-hidden="true" />
+                      <span>{lang === 'ar' ? 'حلقات الدورة (العناوين والنصوص)' : 'Course Episodes (Titles & Text)'}</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {lang === 'ar'
+                        ? 'أضف حلقات الدورة وحرّر عنوانها بالعربية والإنجليزية ومدتها بالثواني والملخص والنص. لا تنسَ الضغط على «حفظ الدورة» لحفظ التعديلات.'
+                        : 'Add episodes and edit their Arabic/English titles, duration in seconds, summary and transcript. Remember to click "Save Course" to persist changes.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={addEpisode}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-bold hover:bg-[#102C50] disabled:opacity-60 cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{lang === 'ar' ? 'إضافة حلقة' : 'Add Episode'}</span>
+                  </button>
+                </div>
+
+                {draft.episodes.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] p-4 text-center text-xs text-slate-500">
+                    {lang === 'ar'
+                      ? 'لا توجد حلقات بعد. اضغط «إضافة حلقة» لإنشاء الحلقة الأولى.'
+                      : 'No episodes yet. Click "Add Episode" to create the first one.'}
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {draft.episodes.map((ep, index) => (
+                      <div key={ep.id} className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-[#071426]">
+                            <span className="font-mono-tabular text-[#8A6A10] me-1.5">
+                              {ep.number || index + 1}.
+                            </span>
+                            {lang === 'ar'
+                              ? ep.titleAr || `حلقة ${index + 1}`
+                              : ep.titleEn || `Episode ${index + 1}`}
+                          </p>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => deleteEpisode(ep.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-rose-600 hover:border-rose-300 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{lang === 'ar' ? 'حذف الحلقة' : 'Delete Episode'}</span>
+                          </button>
+                        </div>
+                        <div className="grid sm:grid-cols-12 gap-2">
+                          <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                              {lang === 'ar' ? 'الرقم' : 'No.'}
+                            </label>
+                            <input
+                              value={ep.number}
+                              onChange={(e) => updateEpisode(ep.id, { number: e.target.value })}
+                              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                              {lang === 'ar' ? 'العنوان (AR)' : 'Title (AR)'}
+                            </label>
+                            <input
+                              dir="rtl"
+                              value={ep.titleAr}
+                              onChange={(e) => updateEpisode(ep.id, { titleAr: e.target.value })}
+                              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-4">
+                            <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                              {lang === 'ar' ? 'العنوان (EN)' : 'Title (EN)'}
+                            </label>
+                            <input
+                              value={ep.titleEn}
+                              onChange={(e) => updateEpisode(ep.id, { titleEn: e.target.value })}
+                              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                              {lang === 'ar' ? 'المدة (ثانية)' : 'Duration (sec)'}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={ep.durationSec}
+                              onChange={(e) => updateEpisode(ep.id, { durationSec: Number(e.target.value) || 0 })}
+                              className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white font-mono-tabular"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid md:grid-cols-2 gap-2">
+                          <textarea
+                            dir="rtl"
+                            rows={2}
+                            value={ep.summaryAr}
+                            onChange={(e) => updateEpisode(ep.id, { summaryAr: e.target.value })}
+                            placeholder={lang === 'ar' ? 'الملخص (AR)' : 'Summary (AR)'}
+                            className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                          />
+                          <textarea
+                            rows={2}
+                            value={ep.summaryEn}
+                            onChange={(e) => updateEpisode(ep.id, { summaryEn: e.target.value })}
+                            placeholder={lang === 'ar' ? 'الملخص (EN)' : 'Summary (EN)'}
+                            className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                          />
+                          <textarea
+                            dir="rtl"
+                            rows={4}
+                            value={ep.transcriptAr}
+                            onChange={(e) => updateEpisode(ep.id, { transcriptAr: e.target.value })}
+                            placeholder={lang === 'ar' ? 'النص الكامل (AR)' : 'Transcript (AR)'}
+                            className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                          />
+                          <textarea
+                            rows={4}
+                            value={ep.transcriptEn}
+                            onChange={(e) => updateEpisode(ep.id, { transcriptEn: e.target.value })}
+                            placeholder={lang === 'ar' ? 'النص الكامل (EN)' : 'Transcript (EN)'}
+                            className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs bg-white"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
               {/* Episode audio management */}
               <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
                 <div className="border-b border-slate-100 pb-3">
@@ -1020,6 +1394,14 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       : 'Upload an MP3/WAV per episode; the duration is updated automatically. If none is uploaded, the built-in generated narration MP3 is used.'}
                   </p>
                 </div>
+
+                {(draft.episodes || []).length === 0 && (
+                  <p className="rounded-lg border border-dashed border-slate-300 bg-[#F8FAFC] p-4 text-center text-xs text-slate-500">
+                    {lang === 'ar'
+                      ? 'أضف حلقة أولاً من قسم «حلقات الدورة» بالأعلى ثم ارفع تسجيلها الصوتي هنا.'
+                      : 'Add an episode in the "Course Episodes" section above, then upload its narration audio here.'}
+                  </p>
+                )}
 
                 <div className="space-y-3">
                   {(draft.episodes || []).map((ep) => {
@@ -1133,6 +1515,30 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                   <span className="text-[11px] text-slate-500">{draft.code}</span>
                 </div>
                 <div className="grid md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {lang === 'ar' ? 'رمز الدورة (Code)' : 'Course Code'}
+                    </label>
+                    <input
+                      dir="ltr"
+                      required
+                      value={draft.code}
+                      onChange={(e) => setDraft({ ...draft, code: e.target.value })}
+                      placeholder="AUD-05"
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-mono-tabular"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {lang === 'ar' ? 'المعرّف الداخلي (ID)' : 'Internal ID'}
+                    </label>
+                    <input
+                      dir="ltr"
+                      readOnly
+                      value={draft.id}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs font-mono-tabular bg-slate-50 text-slate-500"
+                    />
+                  </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                       {lang === 'ar' ? 'عنوان الدورة (AR)' : 'Course Title (AR)'}
@@ -1260,18 +1666,43 @@ export function AdminAudioCoursesManager({ courses, onRefresh, notify }: AdminAu
                       ? lang === 'ar'
                         ? 'جارٍ الحفظ في قاعدة البيانات...'
                         : 'Saving to database...'
-                      : lang === 'ar'
-                        ? 'اضغط حفظ لتثبيت تعديلات البيانات وعناوين المرفقات.'
-                        : 'Click save to persist details and attachment titles.'}
+                      : isNewDraft
+                        ? lang === 'ar'
+                          ? 'أكمل البيانات المطلوبة ثم اضغط «حفظ الدورة ونشرها» لتظهر في الكتالوج.'
+                          : 'Complete the required fields then click "Save & Publish Course" to make it live in the catalog.'
+                        : lang === 'ar'
+                          ? 'اضغط حفظ لتثبيت تعديلات البيانات والحلقات وعناوين المرفقات.'
+                          : 'Click save to persist details, episodes, and attachment titles.'}
                   </p>
-                  <button
-                    type="submit"
-                    disabled={isBusy}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-bold hover:bg-[#102C50] disabled:opacity-60 cursor-pointer"
-                  >
-                    <Save className="w-4 h-4" aria-hidden="true" />
-                    <span>{lang === 'ar' ? 'حفظ التغييرات' : 'Save Changes'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isNewDraft && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleDeleteCourse()}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-50 disabled:opacity-60 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        <span>{lang === 'ar' ? 'حذف الدورة' : 'Delete Course'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isBusy}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-bold hover:bg-[#102C50] disabled:opacity-60 cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {isNewDraft
+                          ? lang === 'ar'
+                            ? 'حفظ الدورة ونشرها'
+                            : 'Save & Publish Course'
+                          : lang === 'ar'
+                            ? 'حفظ التغييرات'
+                            : 'Save Changes'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </form>
             </>
