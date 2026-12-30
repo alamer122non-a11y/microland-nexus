@@ -17,13 +17,16 @@ import {
   createSlug,
   esportsEntitySchema,
   esportsProfileSchema,
+  extractConferenceUrls,
   filterEvents,
   filterNewsArticles,
+  generateConferenceRoomLink,
   generateTrackingCode,
   getDefaultTrackForRole,
   getGroupEntitiesForTrack,
   getRoleAllowedTracks,
   isAbortError,
+  isConferenceMeetingUrl,
   isEventPubliclyVisible,
   isFirestoreOfflineError,
   isSuperAdminRole,
@@ -34,9 +37,11 @@ import {
   onlineCourseSchema,
   parseStructuredContent,
   registrationFormSchema,
+  resolveEventConferenceLink,
   sanitizeExternalUrl,
   sanitizeMeetingUrl,
   searchPlatformContent,
+  stripConferenceLinks,
   strongPasswordSchema,
   translateAuthorName,
   translateDateLabel,
@@ -775,6 +780,50 @@ test('buildAudioRegistrationsCsv and buildOnlineRegistrationsCsv serialize exact
   assert.equal(onlineLines[1].includes('"Google Meet"'), true);
   assert.equal(onlineLines[1].includes('"\'+Injected User"'), true);
   assert.equal(onlineLines[1].includes('"\'-DashNote"'), true);
+});
+
+test('conference link helpers hide meeting links before registration and resolve them for registrants', () => {
+  assert.equal(isConferenceMeetingUrl('https://meet.google.com/hed-fzry-vkm'), true);
+  assert.equal(isConferenceMeetingUrl('https://us02web.zoom.us/j/123456'), true);
+  assert.equal(isConferenceMeetingUrl('https://evil.example/meet.google.com'), false);
+  assert.equal(isConferenceMeetingUrl('javascript:alert(1)'), false);
+
+  const enDescription = [
+    '🟥🟥🟨🟨 🔴 Rehearsal link 🔴 https://meet.google.com/hed-fzry-vkm 🔴 Rehearsal link 🔴',
+    '',
+    'Microland International AI Conference',
+    'Registration form: https://docs.google.com/forms/d/e/abc/viewform',
+  ].join('\n');
+  const strippedEn = stripConferenceLinks(enDescription);
+  assert.equal(strippedEn.includes('meet.google.com'), false);
+  assert.equal(strippedEn.includes('Rehearsal link'), false);
+  assert.equal(strippedEn.includes('https://docs.google.com/forms/d/e/abc/viewform'), true);
+  assert.equal(strippedEn.includes('Microland International AI Conference'), true);
+
+  const arDescription =
+    '🔴 رابط البروفة 🔴 <a href="https://meet.google.com/hed-fzry-vkm" target="_blank" rel="noopener noreferrer">https://meet.google.com/hed-fzry-vkm</a> 🔴 رابط البروفة 🔴\nتفاصيل المؤتمر';
+  const strippedAr = stripConferenceLinks(arDescription);
+  assert.equal(strippedAr.includes('meet.google.com'), false);
+  assert.equal(strippedAr.includes('تفاصيل المؤتمر'), true);
+
+  assert.deepEqual(extractConferenceUrls(enDescription), ['https://meet.google.com/hed-fzry-vkm']);
+  assert.deepEqual(extractConferenceUrls(arDescription), ['https://meet.google.com/hed-fzry-vkm']);
+  assert.equal(
+    resolveEventConferenceLink({ livestreamUrl: '', descriptionEn: enDescription, descriptionAr: arDescription }),
+    'https://meet.google.com/hed-fzry-vkm',
+  );
+  assert.equal(
+    resolveEventConferenceLink({
+      livestreamUrl: 'https://meet.google.com/custom-link',
+      descriptionEn: enDescription,
+    }),
+    'https://meet.google.com/custom-link',
+  );
+
+  const generated = generateConferenceRoomLink('Microland International AI Conference', 'AbCdEf1234');
+  assert.equal(generated.startsWith('https://meet.jit.si/MicroLand-microland-international-ai'), true);
+  assert.equal(generated.endsWith('-AbCdEf1234'), true);
+  assert.equal(isConferenceMeetingUrl(generated), true);
 });
 
 test('Arabic localization helpers translate statuses, categories, dates, durations, and authors', () => {

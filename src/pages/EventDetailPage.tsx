@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -7,7 +7,9 @@ import {
   Clock,
   Copy,
   Download,
+  ExternalLink,
   FileText,
+  Lock,
   MapPin,
   Newspaper,
   Share2,
@@ -15,19 +17,27 @@ import {
   Video,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { submitPublicRegistrationApi } from '../services/cmsApiService';
+import { fetchEventConferenceAccessApi, submitPublicRegistrationApi } from '../services/cmsApiService';
 import {
   buildSocialShareUrls,
   registrationFormSchema,
+  resolveEventConferenceLink,
   sanitizeExternalUrl,
+  sanitizeMeetingUrl,
+  stripConferenceLinks,
   translateEventStatus,
   translateEventType,
 } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 
+function conferenceAccessStorageKey(eventId: string): string {
+  return `microland_event_registration_${eventId}`;
+}
+
 export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (to: string) => void }) {
   const { lang, pick, events, refreshPortalData } = useApp();
   const event = events.find((e) => e.slug === slug);
+  const eventId = event?.id || '';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -38,6 +48,42 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmedCode, setConfirmedCode] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [conferenceUrl, setConferenceUrl] = useState('');
+  const [conferenceLabel, setConferenceLabel] = useState('');
+  const [conferenceManaged, setConferenceManaged] = useState(false);
+  const [conferenceLinkCopied, setConferenceLinkCopied] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!eventId) return;
+    let savedCode = '';
+    try {
+      savedCode = localStorage.getItem(conferenceAccessStorageKey(eventId)) || '';
+    } catch {
+      savedCode = '';
+    }
+    if (!savedCode) return;
+    void fetchEventConferenceAccessApi(eventId, savedCode)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok && res.registrationCode) {
+          setConfirmedCode(res.registrationCode);
+          setConferenceManaged(Boolean(res.conferenceLinkManaged));
+          setConferenceUrl(sanitizeExternalUrl(res.conferenceUrl || ''));
+          setConferenceLabel(res.conferenceLabel || '');
+        } else {
+          try {
+            localStorage.removeItem(conferenceAccessStorageKey(eventId));
+          } catch {
+            // ignore storage cleanup failures
+          }
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId]);
 
   if (!event) {
     return (
@@ -59,7 +105,21 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
   const canRegister = event.status === 'Upcoming' || event.status === 'Ongoing';
   const safeMapUrl = sanitizeExternalUrl(event.mapUrl);
   const safeVideoUrl = sanitizeExternalUrl(event.videoUrl);
-  const safeStreamUrl = sanitizeExternalUrl(event.livestreamUrl);
+  const fallbackConferenceUrl = sanitizeMeetingUrl(resolveEventConferenceLink(event));
+  const displayDescription = stripConferenceLinks(pick(event.descriptionEn, event.descriptionAr));
+  const activeConferenceUrl = sanitizeMeetingUrl(conferenceUrl);
+  const finalConferenceUrl = conferenceManaged
+    ? activeConferenceUrl
+    : activeConferenceUrl || fallbackConferenceUrl;
+  const showNoActiveManagedLink = conferenceManaged && !activeConferenceUrl;
+  const showConferenceGateHint =
+    canRegister &&
+    Boolean(
+      fallbackConferenceUrl ||
+        event.livestreamUrl ||
+        event.isConference ||
+        event.eventType === 'Conference',
+    );
   const currentUrl = typeof window !== 'undefined' ? window.location.href : `https://microland-nexus.org/events/${event.slug}`;
   const shareLinks = buildSocialShareUrls(currentUrl, pick(event.titleEn, event.titleAr));
 
@@ -70,6 +130,16 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
       setCopiedLink(false);
+    }
+  };
+
+  const handleCopyConferenceLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setConferenceLinkCopied(true);
+      setTimeout(() => setConferenceLinkCopied(false), 2500);
+    } catch {
+      setConferenceLinkCopied(false);
     }
   };
 
@@ -108,6 +178,15 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
         notes: parsed.data.notes,
       });
       setConfirmedCode(saved.registrationCode);
+      setConferenceManaged(Boolean(saved.conferenceLinkManaged));
+      setConferenceUrl(sanitizeExternalUrl(saved.conferenceUrl || ''));
+      setConferenceLabel(saved.conferenceLabel || '');
+      setConferenceLinkCopied(false);
+      try {
+        localStorage.setItem(conferenceAccessStorageKey(event.id), saved.registrationCode);
+      } catch {
+        // ignore storage failures (private browsing)
+      }
       setFullName('');
       setEmail('');
       setPhone('');
@@ -211,9 +290,7 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
 
             <div className="space-y-3">
               <h2 className="text-xl font-bold">{lang === 'ar' ? 'تفاصيل الفعالية' : 'Overview & Scope'}</h2>
-              <p className="text-base text-slate-700 leading-relaxed">
-                {pick(event.descriptionEn, event.descriptionAr)}
-              </p>
+              <p className="text-base text-slate-700 leading-relaxed whitespace-pre-line">{displayDescription}</p>
               <div className="flex flex-wrap gap-4 pt-1">
                 {safeMapUrl && (
                   <a
@@ -226,16 +303,13 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
                     {lang === 'ar' ? 'فتح خريطة الموقع' : 'Open Venue Map'}
                   </a>
                 )}
-                {safeStreamUrl && (
-                  <a
-                    href={safeStreamUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A6A10] underline"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    {lang === 'ar' ? 'رابط البث المباشر / التسجيل' : 'Open Livestream / Session Video'}
-                  </a>
+                {showConferenceGateHint && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A6A10] bg-[#FFF9E8] border border-[#D4AF37]/40 rounded-lg px-2.5 py-1">
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    {lang === 'ar'
+                      ? 'رابط المؤتمر / البث يظهر فور إكمال التسجيل'
+                      : 'Conference / livestream link unlocks right after registration'}
+                  </span>
                 )}
               </div>
             </div>
@@ -468,9 +542,76 @@ export function EventDetailPage({ slug, navigate }: { slug: string; navigate: (t
                   <p className="text-xl font-bold font-mono-tabular text-[#071426] bg-[#F2F5F9] px-4 py-2 rounded-lg text-center">
                     {confirmedCode}
                   </p>
+                  {finalConferenceUrl ? (
+                    <div className="rounded-xl border border-[#D4AF37]/50 bg-[#FFF9E8] p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-xs font-bold text-[#8A6A10]">
+                        <Video className="w-4 h-4" aria-hidden="true" />
+                        <span>{conferenceLabel || (lang === 'ar' ? 'رابط حضور المؤتمر' : 'Conference Access Link')}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        {lang === 'ar'
+                          ? 'ظهر لك رابط المؤتمر فور تأكيد التسجيل. افتحه للانضمام إلى المؤتمر.'
+                          : 'Your conference link unlocked right after registration. Open it to join the conference.'}
+                      </p>
+                      <p
+                        dir="ltr"
+                        className="text-xs font-mono-tabular text-[#071426] bg-white border border-slate-200 rounded-lg px-3 py-2 break-all select-all text-start"
+                      >
+                        {finalConferenceUrl}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={finalConferenceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#071426] text-[#D4AF37] text-xs font-bold hover:bg-[#102C50] transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{lang === 'ar' ? 'فتح رابط المؤتمر' : 'Open Conference Link'}</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyConferenceLink(finalConferenceUrl)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-[#D4AF37]/60 bg-white text-[#8A6A10] text-xs font-bold hover:bg-[#FFF9E8] cursor-pointer"
+                        >
+                          {conferenceLinkCopied ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {conferenceLinkCopied
+                              ? lang === 'ar'
+                                ? 'تم النسخ'
+                                : 'Copied'
+                              : lang === 'ar'
+                                ? 'نسخ الرابط'
+                                : 'Copy Link'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : showNoActiveManagedLink ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 leading-relaxed">
+                      {lang === 'ar'
+                        ? 'تم تأكيد تسجيلك، لكن لا يوجد رابط مؤتمر نشط حالياً. يرجى التواصل مع إدارة المؤتمرات.'
+                        : 'Your registration is confirmed, but no conference link is active right now. Please contact the conference team.'}
+                    </div>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() => setConfirmedCode(null)}
+                    onClick={() => {
+                      setConfirmedCode(null);
+                      setConferenceUrl('');
+                      setConferenceLabel('');
+                      setConferenceManaged(false);
+                      setConferenceLinkCopied(false);
+                      try {
+                        localStorage.removeItem(conferenceAccessStorageKey(event.id));
+                      } catch {
+                        // ignore storage cleanup failures
+                      }
+                    }}
                     className="w-full py-2 text-xs font-semibold text-[#102C50] underline cursor-pointer"
                   >
                     {lang === 'ar' ? 'تسجيل مشارك آخر' : 'Register Another Attendee'}

@@ -289,6 +289,34 @@ export interface EventRegistration {
   createdAt?: unknown;
 }
 
+export interface EventConferenceAccess {
+  conferenceUrl: string;
+  conferenceLabel: string;
+  conferenceLinkManaged: boolean;
+}
+
+export interface EventRegistrationWithAccess extends EventRegistration, EventConferenceAccess {}
+
+export interface EventConferenceLink {
+  id: string;
+  eventId: string;
+  label: string;
+  url: string;
+  isActive: boolean;
+  revokedAt?: string | null;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface EventConferenceAccessResponse {
+  ok: boolean;
+  registrationCode?: string;
+  conferenceUrl?: string;
+  conferenceLabel?: string;
+  conferenceLinkManaged?: boolean;
+}
+
 export type AudioRegistrationStatus = 'Active' | 'Reviewed' | 'Archived';
 
 export type AudioApprovalStatus = 'Pending' | 'Approved' | 'Rejected';

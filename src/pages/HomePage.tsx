@@ -29,6 +29,7 @@ import {
   getGroupEntitiesForTrack,
   sanitizeExternalUrl,
   searchPlatformContent,
+  stripConferenceLinks,
   subscriberSchema,
   translateEsportsEntityType,
   translateDateLabel,
@@ -725,7 +726,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                         </span>
                       </div>
                       <h3 className="text-lg font-bold text-[#071426]">{pick(ev.titleEn, ev.titleAr)}</h3>
-                      <p className="text-xs text-slate-600 line-clamp-2">{pick(ev.descriptionEn, ev.descriptionAr)}</p>
+                      <p className="text-xs text-slate-600 line-clamp-2">{stripConferenceLinks(pick(ev.descriptionEn, ev.descriptionAr))}</p>
                       <div className="text-xs text-slate-500 pt-1 space-y-1">
                         <p className="flex items-center gap-1.5 font-mono-tabular">
                           <Calendar className="w-3.5 h-3.5 text-[#8A6A10]" />
@@ -792,7 +793,7 @@ export function HomePage({ navigate }: { navigate: (to: string) => void }) {
                     <h3 className="text-base font-bold text-[#071426] leading-snug">
                       {pick(ev.titleEn, ev.titleAr)}
                     </h3>
-                    <p className="text-xs text-slate-600 line-clamp-2">{pick(ev.descriptionEn, ev.descriptionAr)}</p>
+                    <p className="text-xs text-slate-600 line-clamp-2">{stripConferenceLinks(pick(ev.descriptionEn, ev.descriptionAr))}</p>
                   </div>
                 </div>
                 <div className="px-5 pb-5">

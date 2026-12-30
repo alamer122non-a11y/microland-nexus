@@ -796,6 +796,114 @@ export function sanitizeExternalUrl(url: string | undefined | null): string {
   }
 }
 
+const CONFERENCE_MEETING_DOMAINS = [
+  'meet.google.com',
+  'zoom.us',
+  'teams.microsoft.com',
+  'teams.live.com',
+  'webex.com',
+  'meet.jit.si',
+  'jit.si',
+  'whereby.com',
+];
+
+export function isConferenceMeetingUrl(url: string | undefined | null): boolean {
+  const safe = sanitizeExternalUrl(url);
+  if (!safe) return false;
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    return CONFERENCE_MEETING_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
+}
+
+export function extractConferenceUrls(text: string | undefined | null): string[] {
+  if (!text) return [];
+  const found: string[] = [];
+  const add = (raw: string | undefined | null) => {
+    const cleaned = (raw || '').trim().replace(/[),.;!?]+$/g, '');
+    const safe = sanitizeExternalUrl(cleaned);
+    if (safe && isConferenceMeetingUrl(safe) && !found.includes(safe)) {
+      found.push(safe);
+    }
+  };
+  for (const match of text.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>/gi)) {
+    add(match[1]);
+  }
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+    add(match[0]);
+  }
+  return found;
+}
+
+export function stripConferenceLinks(text: string | undefined | null): string {
+  if (!text) return '';
+  const lines = text.split(/\r?\n/);
+  const kept: string[] = [];
+  for (const originalLine of lines) {
+    let line = originalLine;
+    const hadConferenceLink =
+      extractConferenceUrls(originalLine).length > 0;
+    if (hadConferenceLink) {
+      line = line.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?<\/a>/gi, (full, href) =>
+        isConferenceMeetingUrl(href) ? '' : full,
+      );
+      line = line.replace(/https?:\/\/[^\s<>"']+/gi, (raw) =>
+        isConferenceMeetingUrl(raw.replace(/[),.;!?]+$/g, '')) ? '' : raw,
+      );
+      line = line.replace(/[ \t]{2,}/g, ' ').trim();
+      const markerOnly = line
+        .replace(/rehearsal\s*link/gi, '')
+        .replace(/رابط\s*(?:البروفة|المؤتمر|الاجتماع|البث|الدخول)/g, '')
+        .replace(/conference\s*link|join\s*link|meeting\s*link/gi, '');
+      const hasReadableContent = /[A-Za-z0-9\u0600-\u06FF]/.test(markerOnly);
+      if (!hasReadableContent) {
+        continue;
+      }
+    }
+    kept.push(line.replace(/[ \t]+$/g, ''));
+  }
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function resolveEventConferenceLink(event: {
+  livestreamUrl?: string;
+  descriptionEn?: string;
+  descriptionAr?: string;
+}): string {
+  const direct = sanitizeExternalUrl(event.livestreamUrl);
+  if (direct) return direct;
+  const fromDescription = [
+    ...extractConferenceUrls(event.descriptionAr),
+    ...extractConferenceUrls(event.descriptionEn),
+  ];
+  return fromDescription[0] || '';
+}
+
+export function generateConferenceRoomLink(eventSlug?: string, token?: string): string {
+  const slugPart =
+    (eventSlug || 'conference')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'conference';
+  let suffix = '';
+  if (token) {
+    suffix = token.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+  } else {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const bytes = new Uint8Array(10);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    suffix = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  }
+  return `https://meet.jit.si/MicroLand-${slugPart}-${suffix}`;
+}
+
 export function buildSocialShareUrls(targetUrl: string, title: string): {
   whatsapp: string;
   facebook: string;

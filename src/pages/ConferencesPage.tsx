@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Award, BookOpen, Calendar, MapPin, Mic2, Newspaper, Search, Users } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { filterEvents, translateEventStatus, translateEventType } from '../utils/nexusLogic';
+import { filterEvents, stripConferenceLinks, translateEventStatus, translateEventType } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
 import { TrackGroupEntitiesSection } from '../components/TrackGroupEntitiesSection';
 
@@ -143,7 +143,7 @@ export function ConferencesPage({ navigate }: { navigate: (to: string) => void }
                       {pick(ev.titleEn, ev.titleAr)}
                     </h2>
                     <p className="text-sm text-slate-600 line-clamp-3 leading-relaxed">
-                      {pick(ev.descriptionEn, ev.descriptionAr)}
+                      {stripConferenceLinks(pick(ev.descriptionEn, ev.descriptionAr))}
                     </p>
                     <div className="space-y-1.5 text-xs text-slate-600 pt-1">
                       <p className="flex items-center gap-2">

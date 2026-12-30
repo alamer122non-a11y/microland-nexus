@@ -17,14 +17,20 @@ import {
   deleteSupabaseSponsor,
   deleteSupabaseStaffUser,
   deleteSupabaseTeamMember,
+  activateSupabaseEventConferenceLink,
+  createSupabaseEventConferenceLink,
+  deleteSupabaseEventConferenceLink,
   fetchSupabaseAdminWorkspace,
   fetchSupabaseAudioRegistrantSession,
   fetchSupabaseAudioRegistrations,
+  fetchSupabaseEventConferenceAccess,
+  fetchSupabaseEventConferenceLinks,
   fetchSupabasePublicPortal,
   loginSupabaseAudioRegistrant,
   loginSupabaseStaff,
   logoutSupabaseAudioRegistrant,
   reviewSupabaseAudioRegistration,
+  revokeSupabaseEventConferenceLink,
   saveSupabaseAchievement,
   saveSupabaseBlob,
   saveSupabaseEsportsEntity,
@@ -67,7 +73,10 @@ import type {
   EsportsEntityItem,
   EsportsProfile,
   EventCategoryItem,
+  EventConferenceAccessResponse,
+  EventConferenceLink,
   EventRegistration,
+  EventRegistrationWithAccess,
   EventSpeaker,
   EventSponsor,
   LeadershipProfile,
@@ -258,6 +267,66 @@ export async function saveCmsEventApi(payload: Partial<CorporateEvent>, staffTok
 export async function deleteCmsEventApi(id: string, staffToken: string | null): Promise<void> {
   if (isSupabaseConfigured) return deleteSupabaseEvent(id);
   await apiJson(`/api/cms/events/${encodeURIComponent(id)}`, { method: 'DELETE' }, staffToken);
+}
+
+export async function fetchCmsEventConferenceLinksApi(
+  eventId: string,
+  staffToken: string | null,
+): Promise<EventConferenceLink[]> {
+  if (isSupabaseConfigured) return fetchSupabaseEventConferenceLinks(eventId);
+  const res = await apiJson<{ links: EventConferenceLink[] }>(
+    `/api/cms/events/${encodeURIComponent(eventId)}/conference-links`,
+    { method: 'GET' },
+    staffToken,
+  );
+  return res.links || [];
+}
+
+export async function createCmsEventConferenceLinkApi(
+  payload: { eventId: string; url: string; label?: string; activate?: boolean },
+  staffToken: string | null,
+): Promise<EventConferenceLink> {
+  if (isSupabaseConfigured) return createSupabaseEventConferenceLink(payload);
+  const res = await apiJson<{ link: EventConferenceLink }>(
+    `/api/cms/events/${encodeURIComponent(payload.eventId)}/conference-links`,
+    { method: 'POST', body: JSON.stringify(payload) },
+    staffToken,
+  );
+  return res.link;
+}
+
+export async function activateCmsEventConferenceLinkApi(
+  linkId: string,
+  staffToken: string | null,
+): Promise<EventConferenceLink> {
+  if (isSupabaseConfigured) return activateSupabaseEventConferenceLink(linkId);
+  const res = await apiJson<{ link: EventConferenceLink }>(
+    `/api/cms/conference-links/${encodeURIComponent(linkId)}/activate`,
+    { method: 'POST' },
+    staffToken,
+  );
+  return res.link;
+}
+
+export async function revokeCmsEventConferenceLinkApi(
+  linkId: string,
+  staffToken: string | null,
+): Promise<EventConferenceLink> {
+  if (isSupabaseConfigured) return revokeSupabaseEventConferenceLink(linkId);
+  const res = await apiJson<{ link: EventConferenceLink }>(
+    `/api/cms/conference-links/${encodeURIComponent(linkId)}/revoke`,
+    { method: 'POST' },
+    staffToken,
+  );
+  return res.link;
+}
+
+export async function deleteCmsEventConferenceLinkApi(
+  linkId: string,
+  staffToken: string | null,
+): Promise<void> {
+  if (isSupabaseConfigured) return deleteSupabaseEventConferenceLink(linkId);
+  await apiJson(`/api/cms/conference-links/${encodeURIComponent(linkId)}`, { method: 'DELETE' }, staffToken);
 }
 
 export async function saveCmsNewsApi(payload: Partial<NewsArticle>, staffToken: string | null): Promise<NewsArticle> {
@@ -469,13 +538,26 @@ export async function submitPublicRegistrationApi(payload: {
   phone: string;
   organization?: string;
   notes?: string;
-}): Promise<EventRegistration> {
+}): Promise<EventRegistrationWithAccess> {
   if (isSupabaseConfigured) return submitSupabaseEventRegistration(payload);
   const res = await apiJson<{ registration: EventRegistration }>('/api/public/registrations', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  return res.registration;
+  return {
+    ...res.registration,
+    conferenceUrl: '',
+    conferenceLabel: '',
+    conferenceLinkManaged: false,
+  };
+}
+
+export async function fetchEventConferenceAccessApi(
+  eventId: string,
+  registrationCode: string,
+): Promise<EventConferenceAccessResponse> {
+  if (isSupabaseConfigured) return fetchSupabaseEventConferenceAccess(eventId, registrationCode);
+  return { ok: false };
 }
 
 export async function updateCmsRegistrationStatusApi(

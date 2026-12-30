@@ -799,7 +799,9 @@ export function AdminEventWizard({ initialEvent, onSaved, onCancel, notify }: Pr
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-2">{lang === 'ar' ? 'رابط البث المباشر (اختياري)' : 'Livestream URL (Optional)'}</label>
+                <label className="block text-xs font-semibold mb-2">
+                  {lang === 'ar' ? 'رابط بث احتياطي (للمسجلين فقط)' : 'Fallback Livestream URL (Registrants Only)'}
+                </label>
                 <input
                   dir="ltr"
                   value={form.livestreamUrl}
@@ -807,6 +809,11 @@ export function AdminEventWizard({ initialEvent, onSaved, onCancel, notify }: Pr
                   placeholder="https://..."
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
                 />
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+                  {lang === 'ar'
+                    ? 'يُستخدم فقط إذا لم تُنشأ روابط مؤتمر من زر «روابط المؤتمر» في جدول إدارة الفعاليات. إنشاء الروابط وإلغاؤها وتنشيطها يتم من هناك.'
+                    : 'Used only when no managed conference link exists. Create, revoke, and activate managed links from the Conference Links button in the events table.'}
+                </p>
               </div>
             </div>
           </div>

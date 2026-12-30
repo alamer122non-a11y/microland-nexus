@@ -41,8 +41,11 @@ import type {
   EventAgendaItem,
   EventAttachment,
   EventCategoryItem,
+  EventConferenceAccessResponse,
+  EventConferenceLink,
   EventPaper,
   EventRegistration,
+  EventRegistrationWithAccess,
   EventSpeaker,
   EventSponsor,
   LeadershipProfile,
@@ -433,6 +436,30 @@ function mapEventRegistrationRow(row: Record<string, any>): EventRegistration {
   };
 }
 
+function mapEventConferenceLinkRow(row: Record<string, any>): EventConferenceLink {
+  return {
+    id: String(row.id || ''),
+    eventId: String(row.eventId ?? row.event_id ?? ''),
+    label: String(row.label || ''),
+    url: String(row.url || ''),
+    isActive: Boolean(row.isActive ?? row.is_active ?? false),
+    revokedAt: row.revokedAt ?? row.revoked_at ?? null,
+    createdBy: row.createdBy ?? row.created_by ?? undefined,
+    createdAt: row.createdAt ?? row.created_at ?? undefined,
+    updatedAt: row.updatedAt ?? row.updated_at ?? undefined,
+  };
+}
+
+function mapEventRegistrationWithAccess(row: Record<string, any>): EventRegistrationWithAccess {
+  const registration = mapEventRegistrationRow(row);
+  return {
+    ...registration,
+    conferenceUrl: String(row.conferenceUrl ?? row.conference_url ?? ''),
+    conferenceLabel: String(row.conferenceLabel ?? row.conference_label ?? ''),
+    conferenceLinkManaged: Boolean(row.conferenceLinkManaged ?? row.conference_link_managed ?? false),
+  };
+}
+
 function mapContactMessageRow(row: Record<string, any>): ContactMessage {
   return {
     id: row.id,
@@ -718,7 +745,7 @@ export async function submitSupabaseEventRegistration(payload: {
   phone: string;
   organization?: string;
   notes?: string;
-}): Promise<EventRegistration> {
+}): Promise<EventRegistrationWithAccess> {
   const sb = requireSupabase();
   const parsed = registrationFormSchema.parse(payload);
   const code = generateTrackingCode('MLN');
@@ -738,7 +765,80 @@ export async function submitSupabaseEventRegistration(payload: {
   });
 
   if (error) throw new Error(error.message);
-  return mapEventRegistrationRow((data || {}) as Record<string, any>);
+  return mapEventRegistrationWithAccess((data || {}) as Record<string, any>);
+}
+
+export async function fetchSupabaseEventConferenceAccess(
+  eventId: string,
+  registrationCode: string,
+): Promise<EventConferenceAccessResponse> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('get_event_conference_access', {
+    p_event_id: eventId,
+    p_registration_code: registrationCode,
+  });
+  if (error) throw new Error(error.message);
+  const raw = (data || {}) as Record<string, any>;
+  return {
+    ok: Boolean(raw.ok),
+    registrationCode: raw.registrationCode ?? raw.registration_code ?? undefined,
+    conferenceUrl: String(raw.conferenceUrl ?? raw.conference_url ?? ''),
+    conferenceLabel: String(raw.conferenceLabel ?? raw.conference_label ?? ''),
+    conferenceLinkManaged: Boolean(raw.conferenceLinkManaged ?? raw.conference_link_managed ?? false),
+  };
+}
+
+export async function fetchSupabaseEventConferenceLinks(eventId: string): Promise<EventConferenceLink[]> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_list_event_conference_links', {
+    p_event_id: eventId,
+  });
+  if (error) throw new Error(error.message);
+  const rows = Array.isArray(data) ? data : [];
+  return rows.map((row) => mapEventConferenceLinkRow((row || {}) as Record<string, any>));
+}
+
+export async function createSupabaseEventConferenceLink(payload: {
+  eventId: string;
+  url: string;
+  label?: string;
+  activate?: boolean;
+}): Promise<EventConferenceLink> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_create_event_conference_link', {
+    p_event_id: payload.eventId,
+    p_url: payload.url,
+    p_label: payload.label || '',
+    p_activate: payload.activate !== false,
+  });
+  if (error) throw new Error(error.message);
+  return mapEventConferenceLinkRow((data || {}) as Record<string, any>);
+}
+
+export async function activateSupabaseEventConferenceLink(linkId: string): Promise<EventConferenceLink> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_activate_event_conference_link', {
+    p_link_id: linkId,
+  });
+  if (error) throw new Error(error.message);
+  return mapEventConferenceLinkRow((data || {}) as Record<string, any>);
+}
+
+export async function revokeSupabaseEventConferenceLink(linkId: string): Promise<EventConferenceLink> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('admin_revoke_event_conference_link', {
+    p_link_id: linkId,
+  });
+  if (error) throw new Error(error.message);
+  return mapEventConferenceLinkRow((data || {}) as Record<string, any>);
+}
+
+export async function deleteSupabaseEventConferenceLink(linkId: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.rpc('admin_delete_event_conference_link', {
+    p_link_id: linkId,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function submitSupabaseContactMessage(payload: {

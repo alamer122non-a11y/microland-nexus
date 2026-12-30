@@ -4,6 +4,7 @@ import { useApp } from '../contexts/AppContext';
 import {
   filterEvents,
   filterNewsArticles,
+  stripConferenceLinks,
   translateDateLabel,
   translateEventStatus,
   translateEventType,
@@ -127,7 +128,7 @@ export function EventsPage({ navigate }: { navigate: (to: string) => void }) {
                     </div>
                     <h2 className="text-lg font-bold text-[#071426]">{pick(ev.titleEn, ev.titleAr)}</h2>
                     <p className="text-sm text-slate-600 line-clamp-2">
-                      {pick(ev.descriptionEn, ev.descriptionAr)}
+                      {stripConferenceLinks(pick(ev.descriptionEn, ev.descriptionAr))}
                     </p>
                     <div className="space-y-1.5 text-xs text-slate-600 pt-1">
                       <p className="flex items-center gap-2">

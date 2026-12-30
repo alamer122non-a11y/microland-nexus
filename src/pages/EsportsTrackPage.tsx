@@ -18,6 +18,7 @@ import type { EsportsEntityType } from '../types/nexus';
 import {
   filterEvents,
   filterNewsArticles,
+  stripConferenceLinks,
   translateDateLabel,
   translateEsportsStatus,
 } from '../utils/nexusLogic';
@@ -236,7 +237,7 @@ export function EsportsTrackPage({ navigate }: { navigate: (to: string) => void 
                       </div>
                       <h3 className="text-xl font-bold">{pick(ev.titleEn, ev.titleAr)}</h3>
                       <p className="text-sm text-slate-300 leading-relaxed line-clamp-3">
-                        {pick(ev.descriptionEn, ev.descriptionAr)}
+                        {stripConferenceLinks(pick(ev.descriptionEn, ev.descriptionAr))}
                       </p>
                     </div>
                   </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, Eye, EyeOff, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Download, Eye, EyeOff, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
 import {
   deleteCmsEventApi,
@@ -15,6 +15,7 @@ import {
   isSuperAdminRole,
 } from '../../utils/nexusLogic';
 import { AdminEventWizard } from './AdminEventWizard';
+import { AdminEventConferenceLinks } from './AdminEventConferenceLinks';
 import type { CorporateEvent, EventRegistration, EventStatus } from '../../types/nexus';
 
 interface Props {
@@ -34,6 +35,7 @@ export function AdminEventsManager({
 }: Props) {
   const { lang, staffToken, activeActor } = useApp();
   const [wizardTarget, setWizardTarget] = useState<CorporateEvent | null | undefined>(undefined);
+  const [linkManagerEvent, setLinkManagerEvent] = useState<CorporateEvent | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('All');
 
   const scopedEvents = isSuperAdminRole(activeActor?.role)
@@ -136,6 +138,7 @@ export function AdminEventsManager({
   }
 
   return (
+    <>
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -234,6 +237,16 @@ export function AdminEventsManager({
                         className="p-1.5 text-slate-600 hover:text-[#071426] disabled:opacity-30 cursor-pointer"
                       >
                         {ev.isHidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!editable}
+                        onClick={() => setLinkManagerEvent(ev)}
+                        title={lang === 'ar' ? 'إدارة روابط المؤتمر (إنشاء / إلغاء / تنشيط)' : 'Manage conference links (create / revoke / activate)'}
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#D4AF37]/60 text-[11px] font-semibold text-[#8A6A10] hover:bg-[#FFF9E8] disabled:opacity-30 cursor-pointer whitespace-nowrap"
+                      >
+                        <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{lang === 'ar' ? 'روابط المؤتمر' : 'Conference Links'}</span>
                       </button>
                       <button
                         type="button"
@@ -341,5 +354,13 @@ export function AdminEventsManager({
         </div>
       </div>
     </div>
+    {linkManagerEvent && (
+      <AdminEventConferenceLinks
+        event={linkManagerEvent}
+        notify={notify}
+        onClose={() => setLinkManagerEvent(null)}
+      />
+    )}
+    </>
   );
 }
