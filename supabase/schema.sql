@@ -1405,6 +1405,10 @@ CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
       key = 'audio_courses'
       AND public.current_admin_role() IN ('Micro Land Group Manager', 'Sudan Esports Manager', 'Conferences & Events Manager')
     )
+    OR (
+      key = 'group_entities'
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Editor')
+    )
   )
   WITH CHECK (
     public.current_admin_role() IN ('Platform Super Admin', 'Super Admin', 'Administrator', 'Content Manager')
@@ -1423,6 +1427,10 @@ CREATE POLICY p_blobs_admin_write ON public.cms_blobs FOR ALL
     OR (
       key = 'audio_courses'
       AND public.current_admin_role() IN ('Micro Land Group Manager', 'Sudan Esports Manager', 'Conferences & Events Manager')
+    )
+    OR (
+      key = 'group_entities'
+      AND public.current_admin_role() IN ('Micro Land Group Manager', 'Editor')
     )
   );
 

@@ -664,6 +664,25 @@ export type GroupEntitySector =
   | 'sports'
   | 'commerce';
 
+export interface TrainingCenterSubsection {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+  isActive?: boolean;
+}
+
+export interface TrainingCenterDepartment {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+  isActive?: boolean;
+  subsections?: TrainingCenterSubsection[];
+}
+
 export interface MicroLandGroupEntity {
   id: string;
   code: string;
@@ -693,6 +712,8 @@ export interface MicroLandGroupEntity {
   missionEn?: string;
   goalsAr?: string[];
   goalsEn?: string[];
+  /** Managed training center departments (stored on the training center entity). */
+  trainingDepartments?: TrainingCenterDepartment[];
 }
 
 export type CourseResourceKind = 'video' | 'slides' | 'pdf' | 'audio' | 'download' | 'link';

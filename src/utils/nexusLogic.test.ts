@@ -38,6 +38,7 @@ import {
   parseStructuredContent,
   registrationFormSchema,
   resolveEventConferenceLink,
+  resolveTrainingCenterDepartments,
   sanitizeExternalUrl,
   sanitizeMeetingUrl,
   searchPlatformContent,
@@ -838,6 +839,63 @@ test('training center departments include drones with operators subsection and t
   for (const dept of TRAINING_CENTER_DEPARTMENTS.filter((d) => d.id !== 'drones')) {
     assert.equal(dept.subsections, undefined);
   }
+
+  assert.equal(canAccessSection('Platform Super Admin', 'training_departments'), true);
+  assert.equal(canAccessSection('Micro Land Group Manager', 'training_departments'), true);
+  assert.equal(canAccessSection('Content Manager', 'training_departments'), true);
+  assert.equal(canAccessSection('Editor', 'training_departments'), true);
+  assert.equal(canAccessSection('Sudan Esports Manager', 'training_departments'), false);
+  assert.equal(canAccessSection('Viewer', 'training_departments'), false);
+
+  // No managed value yet -> fallback defaults are shown.
+  assert.deepEqual(
+    resolveTrainingCenterDepartments([]).map((d) => d.id),
+    ['drones', 'trainers', 'ai-cybersecurity', 'agricultural-training'],
+  );
+
+  // Managed value overrides defaults, filters hidden items, and can be empty.
+  const entities = [
+    {
+      id: 'entity-microland-training-center',
+      trainingDepartments: [
+        {
+          id: 'drones',
+          titleAr: 'قسم طائرات الدرون',
+          titleEn: 'Drones',
+          descAr: '',
+          descEn: '',
+          subsections: [
+            { id: 'operators', titleAr: 'قسم المشغلين', titleEn: 'Operators', descAr: '', descEn: '' },
+            {
+              id: 'hidden-sub',
+              titleAr: 'مخفي',
+              titleEn: 'Hidden',
+              descAr: '',
+              descEn: '',
+              isActive: false,
+            },
+          ],
+        },
+        {
+          id: 'hidden-dept',
+          titleAr: 'مخفي',
+          titleEn: 'Hidden',
+          descAr: '',
+          descEn: '',
+          isActive: false,
+        },
+      ],
+    },
+  ] as unknown as Parameters<typeof resolveTrainingCenterDepartments>[0];
+  const resolved = resolveTrainingCenterDepartments(entities);
+  assert.deepEqual(resolved.map((d) => d.id), ['drones']);
+  assert.deepEqual(resolved[0].subsections?.map((s) => s.id), ['operators']);
+  assert.deepEqual(
+    resolveTrainingCenterDepartments([
+      { id: 'entity-microland-training-center', trainingDepartments: [] },
+    ] as unknown as Parameters<typeof resolveTrainingCenterDepartments>[0]),
+    [],
+  );
 });
 
 test('Arabic localization helpers translate statuses, categories, dates, durations, and authors', () => {

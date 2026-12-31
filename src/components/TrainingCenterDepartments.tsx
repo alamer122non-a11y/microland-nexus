@@ -9,7 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { TRAINING_CENTER_DEPARTMENTS } from '../utils/nexusLogic';
+import { resolveTrainingCenterDepartments } from '../utils/nexusLogic';
 
 const DEPARTMENT_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   drones: Plane,
@@ -27,8 +27,11 @@ interface TrainingCenterDepartmentsProps {
 }
 
 export function TrainingCenterDepartments({ navigate }: TrainingCenterDepartmentsProps) {
-  const { lang } = useApp();
+  const { lang, groupEntities } = useApp();
   const ArrowIcon = lang === 'ar' ? ArrowLeft : ArrowRight;
+  const departments = resolveTrainingCenterDepartments(groupEntities);
+
+  if (departments.length === 0) return null;
 
   return (
     <section className="py-16 bg-white border-b border-slate-200">
@@ -71,7 +74,7 @@ export function TrainingCenterDepartments({ navigate }: TrainingCenterDepartment
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {TRAINING_CENTER_DEPARTMENTS.map((dept, index) => {
+          {departments.map((dept, index) => {
             const Icon = DEPARTMENT_ICONS[dept.id] || Layers;
             const hasSubsections = Boolean(dept.subsections?.length);
             return (

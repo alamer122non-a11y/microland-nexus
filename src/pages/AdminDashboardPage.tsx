@@ -9,6 +9,7 @@ import {
   FilePlus2,
   Gamepad2,
   Globe,
+  GraduationCap,
   Handshake,
   Headphones,
   History,
@@ -63,6 +64,7 @@ import { AdminEsportsManager } from '../components/admin/AdminEsportsManager';
 import { AdminAudioRegistrationsManager } from '../components/admin/AdminAudioRegistrationsManager';
 import { AdminAudioCoursesManager } from '../components/admin/AdminAudioCoursesManager';
 import { AdminOnlineCoursesManager } from '../components/admin/AdminOnlineCoursesManager';
+import { AdminTrainingDepartmentsManager } from '../components/admin/AdminTrainingDepartmentsManager';
 import type { ContactMessage, EventRegistration } from '../types/nexus';
 
 const AUDIO_ALERTS_MUTED_KEY = 'nexus_audio_alerts_muted';
@@ -606,6 +608,7 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
     { id: 'leadership', en: 'Profile, Bio & Achievements', ar: 'إدارة القيادة والإنجازات والصحافة', icon: UserCheck },
     { id: 'projects', en: 'Projects', ar: 'المشروعات والمبادرات', icon: Briefcase },
     { id: 'domains', en: 'Domains', ar: 'مجالات العمل', icon: Layers },
+    { id: 'training_departments', en: 'Training Center Departments', ar: 'أقسام مركز التدريب', icon: GraduationCap },
     { id: 'online_courses', en: 'Online Courses (Meet & Zoom)', ar: 'الدورات الأونلاين (Meet & Zoom)', icon: Video },
     { id: 'audio_courses', en: 'Audio Courses & Media', ar: 'الدورات المسموعة ووسائطها', icon: Headphones },
     { id: 'audio_registrations', en: 'Audio Registrants', ar: 'المسجلون في الدورات المسموعة', icon: Headphones },
@@ -967,6 +970,13 @@ export function AdminDashboardPage({ navigate }: { navigate: (to: string) => voi
               )}
               {section === 'domains' && (
                 <AdminDomainsManager domains={workspace.domains} onRefresh={loadAdmin} notify={notify} />
+              )}
+              {section === 'training_departments' && (
+                <AdminTrainingDepartmentsManager
+                  groupEntities={workspace.groupEntities || []}
+                  onRefresh={loadAdmin}
+                  notify={notify}
+                />
               )}
               {section === 'online_courses' && (
                 <AdminOnlineCoursesManager

@@ -17,6 +17,8 @@ import type {
   PortalSection,
   ProjectStatus,
   SiteSettings,
+  TrainingCenterDepartment,
+  TrainingCenterSubsection,
 } from '../types/nexus';
 
 export const EMPTY_SITE_SETTINGS: SiteSettings = {
@@ -131,6 +133,7 @@ export type AdminSection =
   | 'audio_courses'
   | 'audio_registrations'
   | 'online_courses'
+  | 'training_departments'
   | 'users'
   | 'settings'
   | 'audit';
@@ -172,23 +175,6 @@ export const PORTAL_SECTIONS: Array<{
     subtitleAr: 'المؤتمرات السابقة والقادمة، المعارض والورش والندوات، المتحدثين والأوراق العلمية والتسجيل',
   },
 ];
-
-export interface TrainingCenterSubsection {
-  id: string;
-  titleAr: string;
-  titleEn: string;
-  descAr: string;
-  descEn: string;
-}
-
-export interface TrainingCenterDepartment {
-  id: string;
-  titleAr: string;
-  titleEn: string;
-  descAr: string;
-  descEn: string;
-  subsections?: TrainingCenterSubsection[];
-}
 
 export const TRAINING_CENTER_DEPARTMENTS: TrainingCenterDepartment[] = [
   {
@@ -239,6 +225,25 @@ export const TRAINING_CENTER_DEPARTMENTS: TrainingCenterDepartment[] = [
       'Agricultural and smart-farming training, applying sensing, drone technology, and modern irrigation to agricultural production.',
   },
 ];
+
+export function resolveTrainingCenterDepartments(
+  entities: MicroLandGroupEntity[],
+): TrainingCenterDepartment[] {
+  const trainingCenter = entities.find((e) => e.id === 'entity-microland-training-center');
+  const managed = trainingCenter?.trainingDepartments;
+  const source = Array.isArray(managed) ? managed : TRAINING_CENTER_DEPARTMENTS;
+  return source
+    .filter((dept): dept is TrainingCenterDepartment => Boolean(dept && (dept.titleAr || dept.titleEn)))
+    .filter((dept) => dept.isActive !== false)
+    .map((dept) => ({
+      ...dept,
+      subsections: Array.isArray(dept.subsections)
+        ? dept.subsections
+            .filter((sub): sub is TrainingCenterSubsection => Boolean(sub && (sub.titleAr || sub.titleEn)))
+            .filter((sub) => sub.isActive !== false)
+        : undefined,
+    }));
+}
 
 export const EVENT_CATEGORIES: EventCategoryItem[] = [
   { id: 'cat-conferences', slug: 'conferences', nameEn: 'Conferences', nameAr: 'مؤتمرات', displayOrder: 1 },
@@ -600,6 +605,7 @@ const ALL_ADMIN_SECTIONS: AdminSection[] = [
   'audio_courses',
   'audio_registrations',
   'online_courses',
+  'training_departments',
   'users',
   'settings',
   'audit',
@@ -623,6 +629,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'audio_courses',
     'audio_registrations',
     'online_courses',
+    'training_departments',
   ],
   'Sudan Esports Manager': [
     'overview',
@@ -672,6 +679,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'projects',
     'domains',
     'partners',
+    'training_departments',
   ],
   'Event Manager': [
     'overview',
@@ -693,6 +701,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'audio_courses',
     'audio_registrations',
     'online_courses',
+    'training_departments',
     'add_news',
     'news',
     'media',
@@ -708,7 +717,7 @@ export const ROLE_SECTIONS: Record<AdminRole, AdminSection[]> = {
     'settings',
     'audit',
   ],
-  Editor: ['overview', 'add_news', 'news', 'media', 'leadership', 'projects', 'domains'],
+  Editor: ['overview', 'add_news', 'news', 'media', 'leadership', 'projects', 'domains', 'training_departments'],
   'Media Manager': ['overview', 'media'],
   'Events Manager': ['overview', 'event_wizard', 'events', 'registrations', 'online_courses', 'conferences', 'speakers', 'sponsors'],
   Viewer: ['overview'],
