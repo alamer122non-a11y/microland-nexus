@@ -173,6 +173,73 @@ export const PORTAL_SECTIONS: Array<{
   },
 ];
 
+export interface TrainingCenterSubsection {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+}
+
+export interface TrainingCenterDepartment {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  descAr: string;
+  descEn: string;
+  subsections?: TrainingCenterSubsection[];
+}
+
+export const TRAINING_CENTER_DEPARTMENTS: TrainingCenterDepartment[] = [
+  {
+    id: 'drones',
+    titleAr: 'قسم طائرات الدرون',
+    titleEn: 'Drones Department',
+    descAr:
+      'برامج تشغيل وصيانة وتطبيقات طائرات الدرون المدنية والسلمية، مع مسار متخصص لتأهيل المشغلين.',
+    descEn:
+      'Civil and peaceful drone operations, maintenance, and applications, with a dedicated track for qualifying operators.',
+    subsections: [
+      {
+        id: 'operators',
+        titleAr: 'قسم المشغلين',
+        titleEn: 'Operators Section',
+        descAr:
+          'تدريب وتأهيل المشغلين على القيادة الآمنة والتحكم والتشغيل الميداني لطائرات الدرون وفق الضوابط المهنية.',
+        descEn:
+          'Training and qualifying drone operators in safe piloting, controls, and field operations under professional standards.',
+      },
+    ],
+  },
+  {
+    id: 'trainers',
+    titleAr: 'قسم المدربين والمدربين الرقميين',
+    titleEn: 'Trainers & Digital Trainers Department',
+    descAr:
+      'إعداد وتأهيل المدربين والمدربين الرقميين في مهارات التدريب الحديثة، وإدارة المحتوى، وبيئات التعليم الإلكتروني.',
+    descEn:
+      'Preparing and qualifying trainers and digital trainers in modern training skills, content management, and e-learning environments.',
+  },
+  {
+    id: 'ai-cybersecurity',
+    titleAr: 'قسم الذكاء الاصطناعي والأمن السيبراني',
+    titleEn: 'Artificial Intelligence & Cybersecurity Department',
+    descAr:
+      'برامج الذكاء الاصطناعي التطبيقي والأمن السيبراني، وحماية الأنظمة والشبكات، وبناء القدرات الرقمية الآمنة.',
+    descEn:
+      'Applied artificial intelligence, cybersecurity, systems and network protection, and resilient digital capacity building.',
+  },
+  {
+    id: 'agricultural-training',
+    titleAr: 'قسم التدريب الزراعي',
+    titleEn: 'Agricultural Training Department',
+    descAr:
+      'برامج التدريب الزراعي والزراعة الذكية، وتوظيف تقنيات الاستشعار والدرون والري الحديث في الإنتاج الزراعي.',
+    descEn:
+      'Agricultural and smart-farming training, applying sensing, drone technology, and modern irrigation to agricultural production.',
+  },
+];
+
 export const EVENT_CATEGORIES: EventCategoryItem[] = [
   { id: 'cat-conferences', slug: 'conferences', nameEn: 'Conferences', nameAr: 'مؤتمرات', displayOrder: 1 },
   { id: 'cat-workshops', slug: 'workshops', nameEn: 'Workshops', nameAr: 'ورش عمل', displayOrder: 2 },

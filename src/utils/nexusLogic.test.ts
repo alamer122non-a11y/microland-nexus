@@ -43,6 +43,7 @@ import {
   searchPlatformContent,
   stripConferenceLinks,
   strongPasswordSchema,
+  TRAINING_CENTER_DEPARTMENTS,
   translateAuthorName,
   translateDateLabel,
   translateDurationLabel,
@@ -824,6 +825,19 @@ test('conference link helpers hide meeting links before registration and resolve
   assert.equal(generated.startsWith('https://meet.jit.si/MicroLand-microland-international-ai'), true);
   assert.equal(generated.endsWith('-AbCdEf1234'), true);
   assert.equal(isConferenceMeetingUrl(generated), true);
+});
+
+test('training center departments include drones with operators subsection and three independent departments', () => {
+  assert.deepEqual(
+    TRAINING_CENTER_DEPARTMENTS.map((d) => d.id),
+    ['drones', 'trainers', 'ai-cybersecurity', 'agricultural-training'],
+  );
+  const drones = TRAINING_CENTER_DEPARTMENTS.find((d) => d.id === 'drones');
+  assert.deepEqual(drones?.subsections?.map((s) => s.id), ['operators']);
+  assert.equal(drones?.subsections?.[0]?.titleAr, 'قسم المشغلين');
+  for (const dept of TRAINING_CENTER_DEPARTMENTS.filter((d) => d.id !== 'drones')) {
+    assert.equal(dept.subsections, undefined);
+  }
 });
 
 test('Arabic localization helpers translate statuses, categories, dates, durations, and authors', () => {

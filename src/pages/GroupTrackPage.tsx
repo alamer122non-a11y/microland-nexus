@@ -20,6 +20,7 @@ import {
   translateProjectStatus,
 } from '../utils/nexusLogic';
 import { GroupEntitiesShowcase } from '../components/GroupEntitiesShowcase';
+import { TrainingCenterDepartments } from '../components/TrainingCenterDepartments';
 
 export function GroupTrackPage({ navigate }: { navigate: (to: string) => void }) {
   const {
@@ -136,6 +137,9 @@ export function GroupTrackPage({ navigate }: { navigate: (to: string) => void })
 
       {/* MicroLand Group Constituent Entities */}
       <GroupEntitiesShowcase navigate={navigate} surface="white" />
+
+      {/* MicroLand Training Center Specialized Departments */}
+      <TrainingCenterDepartments navigate={navigate} />
 
       {/* Executive Leadership & Eng. Nizar Hassan Hussein Ahmed */}
       <section className="py-16 bg-white border-b border-slate-200">
