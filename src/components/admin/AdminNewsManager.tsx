@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Bold, Eye, EyeOff, Heading2, List, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Bold, Eye, EyeOff, Heading2, List, Pencil, Plus, Trash2, Upload, Video } from 'lucide-react';
 import { useApp } from '../../contexts/AppContext';
+import { NewsVideoPlayer } from '../NewsVideoPlayer';
+import { resolveNewsVideoPlayback } from '../../utils/courseMedia';
 import {
   deleteCmsNewsApi,
   saveCmsNewsApi,
@@ -37,6 +39,7 @@ const EMPTY_FORM = {
   categoryEn: 'Corporate',
   categoryAr: 'أخبار المجموعة',
   coverImage: '/media/official/drone_conf_koorasudan.jpg',
+  videoUrl: '',
   authorName: 'MicroLand Editorial',
   status: 'Published' as NewsStatus,
   publishedAt: new Date().toISOString().slice(0, 10),
@@ -61,6 +64,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
     section: getDefaultTrackForRole(activeActor?.role),
   });
   const [saving, setSaving] = useState(false);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
 
   const allowedTracks = getRoleAllowedTracks(activeActor?.role);
   const availableTracks = PORTAL_SECTIONS.filter((s) => allowedTracks.length === 0 || allowedTracks.includes(s.id));
@@ -103,6 +107,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
       categoryEn: item.categoryEn || 'Corporate',
       categoryAr: item.categoryAr || 'أخبار المجموعة',
       coverImage: item.coverImage || '',
+      videoUrl: item.videoUrl || '',
       authorName: item.authorName || 'MicroLand Editorial',
       status: item.status,
       publishedAt: item.publishedAt || new Date().toISOString().slice(0, 10),
@@ -131,6 +136,44 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
     }
   };
 
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    const looksLikeVideo =
+      file.type.startsWith('video/') || /\.(mp4|webm|ogg|mov|m4v)$/i.test(file.name);
+    if (!looksLikeVideo) {
+      notify(
+        lang === 'ar'
+          ? 'يرجى اختيار ملف فيديو بصيغة MP4 أو WEBM.'
+          : 'Please choose an MP4 or WEBM video file.',
+      );
+      input.value = '';
+      return;
+    }
+    setUploadingVideo(true);
+    try {
+      const res = await uploadProtectedFileApi(file, staffToken);
+      setForm((prev) => ({ ...prev, videoUrl: res.url }));
+      notify(
+        lang === 'ar'
+          ? 'تم رفع الفيديو بنجاح، ويمكنك تشغيله الآن في نفس المكان مع جميع أزرار التحكم.'
+          : 'Video uploaded successfully. It now plays inline with all playback controls.',
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error
+          ? err.message
+          : lang === 'ar'
+            ? 'فشل رفع الفيديو'
+            : 'Video upload failed',
+      );
+    } finally {
+      setUploadingVideo(false);
+      input.value = '';
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -151,6 +194,7 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
           categoryEn: form.categoryEn.trim(),
           categoryAr: form.categoryAr.trim(),
           coverImage: form.coverImage.trim(),
+          videoUrl: form.videoUrl.trim(),
           authorName: form.authorName.trim(),
           status: form.status,
           publishedAt: form.publishedAt,
@@ -334,6 +378,73 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
             </label>
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+              <div className="flex-1 w-full">
+                <label className="block text-xs font-semibold mb-1">
+                  {lang === 'ar' ? 'فيديو الخبر (رابط أو ملف MP4 / WEBM)' : 'News Video URL or MP4 / WEBM Upload'}
+                </label>
+                <input
+                  dir="ltr"
+                  value={form.videoUrl}
+                  onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
+                  placeholder="https://... or /uploads/video.mp4"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  className={`inline-flex items-center gap-2 px-4 py-2 border border-slate-200 bg-white rounded-lg text-xs font-semibold hover:bg-[#F2F5F9] ${
+                    uploadingVideo ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+                  }`}
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    {uploadingVideo
+                      ? lang === 'ar'
+                        ? 'جارٍ رفع الفيديو...'
+                        : 'Uploading video...'
+                      : lang === 'ar'
+                        ? 'رفع فيديو'
+                        : 'Upload Video'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="video/mp4,video/webm"
+                    className="hidden"
+                    disabled={uploadingVideo}
+                    onChange={handleVideoUpload}
+                  />
+                </label>
+                {form.videoUrl.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, videoUrl: '' }))}
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white cursor-pointer"
+                  >
+                    {lang === 'ar' ? 'إزالة الفيديو' : 'Remove Video'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {resolveNewsVideoPlayback(form.videoUrl) && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1.5">
+                  <Video className="w-3.5 h-3.5" aria-hidden="true" />
+                  {lang === 'ar'
+                    ? 'معاينة الفيديو — يعمل في نفس المكان مع جميع أزرار التحكم'
+                    : 'Inline preview — plays right here with full playback controls'}
+                </p>
+                <NewsVideoPlayer
+                  url={form.videoUrl}
+                  poster={form.coverImage}
+                  title={lang === 'ar' ? 'معاينة فيديو الخبر' : 'News video preview'}
+                />
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
@@ -417,7 +528,10 @@ export function AdminNewsManager({ news, onRefresh, notify, defaultOpenNew = fal
                 <tr key={item.id} className={item.isHidden ? 'bg-slate-50 opacity-70' : 'hover:bg-slate-50'}>
                   <td className="py-3 px-4 font-medium">
                     <p>{lang === 'ar' ? item.titleAr : item.titleEn}</p>
-                    <p className="text-[11px] text-[#8A6A10] font-semibold">{item.section || 'micro_land_group'}</p>
+                    <p className="text-[11px] text-[#8A6A10] font-semibold">
+                      {item.section || 'micro_land_group'}
+                      {item.videoUrl ? (lang === 'ar' ? ' · يحتوي فيديو' : ' · Video') : ''}
+                    </p>
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-600">{item.contentType}</td>
                   <td className="py-3 px-4 text-xs font-semibold">

@@ -9,6 +9,8 @@ import {
   translateNewsTag,
 } from '../utils/nexusLogic';
 import { SafeImage } from '../components/SafeImage';
+import { NewsVideoPlayer } from '../components/NewsVideoPlayer';
+import { resolveNewsVideoPlayback } from '../utils/courseMedia';
 
 export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to: string) => void }) {
   const { lang, pick, news } = useApp();
@@ -50,6 +52,9 @@ export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to
 
   const bodyText = pick(article.contentEn, article.contentAr);
   const contentBlocks = parseStructuredContent(bodyText);
+  const videoPlayback = resolveNewsVideoPlayback(article.videoUrl);
+  const inlineVideo = videoPlayback && videoPlayback.mode !== 'link' ? videoPlayback : null;
+  const externalVideo = videoPlayback && videoPlayback.mode === 'link' ? videoPlayback : null;
 
   return (
     <article className="bg-white text-[#071426] py-12">
@@ -102,9 +107,32 @@ export function NewsDetailPage({ slug, navigate }: { slug: string; navigate: (to
           </div>
         </header>
 
-        <div className="aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-          <SafeImage src={article.coverImage} alt={pick(article.titleEn, article.titleAr)} />
-        </div>
+        {inlineVideo ? (
+          <div className="space-y-2">
+            <NewsVideoPlayer
+              url={inlineVideo.src}
+              poster={article.coverImage}
+              title={pick(article.titleEn, article.titleAr)}
+            />
+            <p className="text-[11px] text-slate-500 text-center">
+              {lang === 'ar'
+                ? 'تشغيل مباشر داخل الخبر — يمكنك استخدام جميع أزرار التحكم (تشغيل، إيقاف، تقديم، صوت، سرعة العرض، ملء الشاشة).'
+                : 'Plays inline within the article — use all controls (play, pause, seek, volume, speed, fullscreen).'}
+            </p>
+          </div>
+        ) : (
+          <div className="aspect-video rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+            <SafeImage src={article.coverImage} alt={pick(article.titleEn, article.titleAr)} />
+          </div>
+        )}
+
+        {externalVideo && (
+          <NewsVideoPlayer
+            url={externalVideo.src}
+            poster={article.coverImage}
+            title={pick(article.titleEn, article.titleAr)}
+          />
+        )}
 
         <div className="prose prose-slate max-w-none space-y-5 text-base leading-8 text-slate-800">
           {contentBlocks.map((block, i) =>

@@ -949,6 +949,27 @@ test('course media helpers resolve audio fallbacks and collect uploaded resource
     media.getVideoEmbedUrl('https://www.youtube.com/watch?v=abc123XYZ'),
     'https://www.youtube.com/embed/abc123XYZ',
   );
+  assert.equal(media.resolveNewsVideoPlayback(''), null);
+  assert.equal(media.resolveNewsVideoPlayback('javascript:alert(1)'), null);
+  assert.deepEqual(media.resolveNewsVideoPlayback('/uploads/news/clip.mp4'), {
+    mode: 'video',
+    src: '/uploads/news/clip.mp4',
+  });
+  assert.deepEqual(
+    media.resolveNewsVideoPlayback('https://example.supabase.co/storage/v1/object/public/microland-media/uploads/2026-12/clip.mp4'),
+    {
+      mode: 'video',
+      src: 'https://example.supabase.co/storage/v1/object/public/microland-media/uploads/2026-12/clip.mp4',
+    },
+  );
+  assert.deepEqual(media.resolveNewsVideoPlayback('https://youtu.be/abc123XYZ'), {
+    mode: 'embed',
+    src: 'https://www.youtube.com/embed/abc123XYZ',
+  });
+  assert.deepEqual(media.resolveNewsVideoPlayback('https://www.facebook.com/reel/123456789'), {
+    mode: 'link',
+    src: 'https://www.facebook.com/reel/123456789',
+  });
   assert.match(
     media.getOfficeViewerUrl('/media/deck.pptx', 'https://microland-nexus.com') || '',
     /^https:\/\/view\.officeapps\.live\.com\/op\/embed\.aspx\?src=/,

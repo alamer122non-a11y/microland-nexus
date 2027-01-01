@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Play, Search } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import {
   PORTAL_SECTIONS,
@@ -137,12 +137,18 @@ export function NewsroomPage({ navigate }: { navigate: (to: string) => void }) {
                 className="border border-slate-200 rounded-xl overflow-hidden bg-white flex flex-col justify-between hover:border-[#D4AF37] transition-colors"
               >
                 <div>
-                  <div className="aspect-[4/3] overflow-hidden bg-slate-100">
+                  <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
                     <SafeImage
                       src={item.coverImage}
                       alt={pick(item.titleEn, item.titleAr)}
                       className="w-full h-full object-cover"
                     />
+                    {item.videoUrl && (
+                      <span className="absolute top-3 start-3 inline-flex items-center gap-1 rounded-full bg-[#071426]/85 text-white text-[10px] font-bold px-2.5 py-1">
+                        <Play className="w-3 h-3 text-[#D4AF37]" aria-hidden="true" />
+                        {lang === 'ar' ? 'فيديو' : 'Video'}
+                      </span>
+                    )}
                   </div>
                   <div className="p-6 space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">

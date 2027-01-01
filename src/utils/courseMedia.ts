@@ -5,6 +5,7 @@ import type {
   CourseResourceKind,
   Language,
 } from '../types/nexus';
+import { sanitizeExternalUrl } from './nexusLogic';
 
 export const DEFAULT_AUDIO_BASE_PATH = '/media/courses/audio';
 
@@ -123,6 +124,37 @@ export function getVideoEmbedUrl(url: string): string | null {
   const slides = getGoogleSlidesId(clean);
   if (slides) return `https://docs.google.com/presentation/d/${slides}/embed`;
   return null;
+}
+
+export interface NewsVideoPlayback {
+  /** embed = external iframe player, video = native inline HTML5 player, link = external page link. */
+  mode: 'embed' | 'video' | 'link';
+  /** Ready-to-use video source, iframe src, or external link. */
+  src: string;
+}
+
+/**
+ * Resolves the news article video field into an inline playback strategy.
+ * Uploaded MP4/WEBM files play in place with full native controls; supported
+ * external hosts (YouTube, Vimeo, Google Drive) render in an inline iframe.
+ */
+export function resolveNewsVideoPlayback(
+  url: string | undefined | null,
+): NewsVideoPlayback | null {
+  const safe = sanitizeExternalUrl(url);
+  if (!safe) return null;
+  const embedUrl = getVideoEmbedUrl(safe);
+  if (embedUrl) return { mode: 'embed', src: embedUrl };
+  if (
+    isDirectVideoUrl(safe) ||
+    /\.(?:mp4|webm|ogg|ogv|mov|m4v)(?:[?#]|$)/i.test(safe) ||
+    safe.startsWith('/media/') ||
+    safe.startsWith('/uploads/') ||
+    /\/storage\/v1\/object\/(?:public|sign)\//i.test(safe)
+  ) {
+    return { mode: 'video', src: safe };
+  }
+  return { mode: 'link', src: safe };
 }
 
 export function toAbsoluteUrl(url: string, origin?: string): string | null {
